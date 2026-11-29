@@ -3,7 +3,7 @@
 // ╠══════════════════════════════════════════════════════════════════╣
 export const FIREBASE_URL  = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
 export const STRIPE_KEY    = (typeof window !== "undefined" && window.__STRIPE_KEY__)  || "";
-export const ANTHROPIC_KEY = (typeof window !== "undefined" && window.__ANTHROPIC_KEY__) || "";
+// The Anthropic key lives only on the server (Netlify env ANTHROPIC_KEY) — never put it in the browser.
 
 // ── Module definitions ────────────────────────────────────────────
 export const MODULES = {

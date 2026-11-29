@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { initAgriPlan, fbSaveYears, fbSaveFields, fbSaveHistRevenue, fbLoadYears, fbLoadFields, fbLoadHistRevenue, fbLoadVersion, fbSaveVersion, fbWatchFields, fbWatchFieldHistory, fbWatchContracts, fbSaveRotationRules, fbLoadRotationRules } from "./firebase.js";
 import { csvEscape, csvParseLine, parseCSV, downloadTextFile } from "../../core/csv.js";
 import { getPerms, PERMS, REDACTED } from "../../core/permissions.js";
+import { FIREBASE_URL } from "../../core/config.js";
 
 // ── Decimal-safe numeric text input sanitizer ────────────────────────────────
 // Plain <input type="number"> is a native browser control whose typing behavior
@@ -3830,7 +3831,7 @@ function ManageCropsModal({ tenantId, token, farmId, tenantCrops, onSave, onClos
     setSaving(true);
     try {
       const res = await fetch(
-        `https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/crops.json?auth=${token}`,
+        `${FIREBASE_URL}/${apBase(tenantId,farmId)}/crops.json?auth=${token}`,
         { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(crops) }
       );
       if (!res.ok) throw new Error(`Save failed: ${res.status}`);
@@ -4039,7 +4040,7 @@ function ExpenseDefaultsModal({ tenantId, token, farmId, expenseDefaults, cropEx
 
   const handleSave = async () => {
     setSaving(true);
-    const DB = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+    const DB = FIREBASE_URL;
     try {
       await Promise.all([
         fetch(`${DB}/${apBase(tenantId,farmId)}/expenseDefaults.json?auth=${token}`,
@@ -4186,7 +4187,7 @@ function CropPricesModal({ tenantId, token, farmId, tenantCrops, cropPrices, onS
         return { crop, priceGuar: isFinite(pg)?pg:0, projPrice: isFinite(pp)?pp:0, coverageLevel: (isFinite(cl)&&cl>0)?cl:75 };
       });
       const res = await fetch(
-        `https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/cropPrices.json?auth=${token}`,
+        `${FIREBASE_URL}/${apBase(tenantId,farmId)}/cropPrices.json?auth=${token}`,
         { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(asArray) }
       );
       if (!res.ok) {
@@ -4406,7 +4407,7 @@ export function ImportAPHModal({ tenantId, token, farmId, fields, onClose, onImp
     return acc;
   };
 
-  const DB = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+  const DB = FIREBASE_URL;
 
   // aph-parse now runs as a Netlify Background Function (15-min budget instead of ~26s),
   // which means it can't return a response directly — each batch call just gets accepted
@@ -4726,7 +4727,7 @@ export function ImportAPHModal({ tenantId, token, farmId, fields, onClose, onImp
       // second PDF covering different fields must not erase the first import's data, so we
       // fetch what's there now and only touch the field+crop combos this import matched.
       const existingAphData = await fetch(
-        `https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/aphData.json?auth=${token}`
+        `${FIREBASE_URL}/${apBase(tenantId,farmId)}/aphData.json?auth=${token}`
       ).then(r => r.json()).catch(() => ({}));
 
       // Build aphData: { [fieldCommon]: { [crop]: { years: {[year]: {acres, yield, production}}, aphYield, aphYears } } }
@@ -4752,7 +4753,7 @@ export function ImportAPHModal({ tenantId, token, farmId, fields, onClose, onImp
           aphData[key][crop].years[String(y.year)] = { acres: y.acres, yield: y.yield, production: y.production };
         });
       });
-      const url = `https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/aphData.json?auth=${token}`;
+      const url = `${FIREBASE_URL}/${apBase(tenantId,farmId)}/aphData.json?auth=${token}`;
       const res = await fetch(url, {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(aphData)
@@ -4773,14 +4774,14 @@ export function ImportAPHModal({ tenantId, token, farmId, fields, onClose, onImp
       if(Object.keys(priceUpdates).length > 0) {
         // Merge with existing cropPrices (don't overwrite projected sell prices)
         const existingPrices = await fetch(
-          `https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/cropPrices.json?auth=${token}`
+          `${FIREBASE_URL}/${apBase(tenantId,farmId)}/cropPrices.json?auth=${token}`
         ).then(r=>r.json()).catch(()=>({}));
         const merged = {...(existingPrices||{})};
         Object.entries(priceUpdates).forEach(([crop, {priceGuar}]) => {
           merged[crop] = { ...(merged[crop]||{}), priceGuar };
         });
         await fetch(
-          `https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/cropPrices.json?auth=${token}`,
+          `${FIREBASE_URL}/${apBase(tenantId,farmId)}/cropPrices.json?auth=${token}`,
           { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(merged) }
         ).catch(()=>{});
       }
@@ -4795,11 +4796,11 @@ export function ImportAPHModal({ tenantId, token, farmId, fields, onClose, onImp
       });
       if (Object.keys(fieldMapUpdates).length > 0) {
         const existingFieldMap = await fetch(
-          `https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/aphFieldMap.json?auth=${token}`
+          `${FIREBASE_URL}/${apBase(tenantId,farmId)}/aphFieldMap.json?auth=${token}`
         ).then(r=>r.json()).catch(()=>({}));
         const mergedFieldMap = { ...(existingFieldMap||{}), ...fieldMapUpdates };
         await fetch(
-          `https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/aphFieldMap.json?auth=${token}`,
+          `${FIREBASE_URL}/${apBase(tenantId,farmId)}/aphFieldMap.json?auth=${token}`,
           { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(mergedFieldMap) }
         ).catch(()=>{});
       }
@@ -5084,7 +5085,7 @@ function NewYearModal({existingYears,onConfirm,onClose}){
 // single-tenant customization: `if (isFlatAcreTenant(tenantId)) { ...custom... } else { ...regular... }`.
 // FLAT_ACRE_TENANT_ID must be the real Firebase tenantId for that tenant —
 // find it in the browser console while logged into that account:
-// fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/users/${JSON.parse(localStorage.getItem("al_session")).localId}.json?auth=${JSON.parse(localStorage.getItem("al_session")).idToken}`).then(r=>r.json()).then(d=>console.log("tenantId:", d.tenantId))
+// fetch(`${FIREBASE_URL}/users/${JSON.parse(localStorage.getItem("al_session")).localId}.json?auth=${JSON.parse(localStorage.getItem("al_session")).idToken}`).then(r=>r.json()).then(d=>console.log("tenantId:", d.tenantId))
 const FLAT_ACRE_TENANT_ID = "Kya4wOKb5naH6ngRwoaKNuntJdw2_org";
 const isFlatAcreTenant = (tenantId) => !!tenantId && tenantId === FLAT_ACRE_TENANT_ID;
 
@@ -5098,7 +5099,7 @@ function ImportWorkbookModal({ tenantId, token, onClose }) {
   const [log, setLog] = useState([]);
   const addLog = (msg) => setLog(l => [...l, msg]);
   const VIA_TERRA_FARM_ID = "viaterra";
-  const DB = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+  const DB = FIREBASE_URL;
   const fieldKey = (f) => `${(f.common||"").trim().toLowerCase()}|${String(f.fieldNum||"").trim().toLowerCase()}`;
 
   async function dbGet(path) {
@@ -5289,18 +5290,18 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
 
     // Load APH data if it exists
     if(tenantId && token) {
-      fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/aphData.json?auth=${token}`)
+      fetch(`${FIREBASE_URL}/${apBase(tenantId,farmId)}/aphData.json?auth=${token}`)
         .then(r=>r.json()).then(d=>{ if(d) setAphData(d); }).catch(()=>{});
       // Load chemical plantback restrictions written by FieldLog
-      fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/tenants/${tenantId}/fieldRestrictions.json?auth=${token}`)
+      fetch(`${FIREBASE_URL}/tenants/${tenantId}/fieldRestrictions.json?auth=${token}`)
         .then(r=>r.json()).then(d=>{ if(d) setFieldRestrictions(d); }).catch(()=>{});
       // Load latest soil test results written by FieldLog
-      fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/tenants/${tenantId}/fieldSoilTests.json?auth=${token}`)
+      fetch(`${FIREBASE_URL}/tenants/${tenantId}/fieldSoilTests.json?auth=${token}`)
         .then(r=>r.json()).then(d=>{ if(d) setSoilTests(d); }).catch(()=>{});
       // Load seeding logs from FieldLog (Default Farm) for cross-module display
       (async () => {
         try {
-          const DB = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+          const DB = FIREBASE_URL;
           const [flFieldsData, flActsData] = await Promise.all([
             fetch(`${DB}/${flBase(tenantId,farmId)}/fields.json?auth=${token}`).then(r=>r.json()),
             fetch(`${DB}/${flBase(tenantId,farmId)}/activities.json?auth=${token}`).then(r=>r.json()),
@@ -5349,7 +5350,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
       // it's visible in reports without duplicating contract data entry here.
       unsubContracts = fbWatchContracts(activeYear, d => setContractedByCrop(d));
       // Load tenant crop price elections from Firebase
-      fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/cropPrices.json?auth=${token}`)
+      fetch(`${FIREBASE_URL}/${apBase(tenantId,farmId)}/cropPrices.json?auth=${token}`)
         .then(r=>r.json()).then(d=>{
           if(!d) return;
           if(Array.isArray(d)){
@@ -5362,12 +5363,12 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
           }
         }).catch(()=>{});
       // Load tenant crop list from Firebase
-      fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/crops.json?auth=${token}`)
+      fetch(`${FIREBASE_URL}/${apBase(tenantId,farmId)}/crops.json?auth=${token}`)
         .then(r=>r.json()).then(d=>{ if(Array.isArray(d)&&d.length>0) setTenantCrops(d); }).catch(()=>{});
       // Load tenant-specific expense defaults (replaces hardcoded FA/VT constants)
-      fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/expenseDefaults.json?auth=${token}`)
+      fetch(`${FIREBASE_URL}/${apBase(tenantId,farmId)}/expenseDefaults.json?auth=${token}`)
         .then(r=>r.json()).then(d=>{ if(d&&typeof d==="object") setExpenseDefaults(d); }).catch(()=>{});
-      fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/cropExpDefaults.json?auth=${token}`)
+      fetch(`${FIREBASE_URL}/${apBase(tenantId,farmId)}/cropExpDefaults.json?auth=${token}`)
         .then(r=>r.json()).then(d=>{ if(d&&typeof d==="object") setCropExpDefaults(d); }).catch(()=>{});
     }
 
@@ -5577,7 +5578,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
       top:overBudgetAll.slice(0,5),
       lastUpdated:new Date().toISOString(),
     };
-    fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/budgetAlerts/${activeYear}.json?auth=${token}`,{
+    fetch(`${FIREBASE_URL}/${apBase(tenantId,farmId)}/budgetAlerts/${activeYear}.json?auth=${token}`,{
       method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),
     }).catch(()=>{});
   },[overBudgetAll,tenantId,token,farmId,activeYear]);
@@ -5635,7 +5636,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
     else{ yearData.bushels=bu; yearData.yieldPerAc=acres>0?+(bu/acres).toFixed(2):undefined; yearData.source="manual"; yearData.lastUpdated=new Date().toISOString(); }
     const updated={...fieldHistory,[common]:{...(fieldHistory[common]||{}),[year]:yearData}};
     setFieldHistory(updated);
-    if(tenantId&&token) fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/fieldHistory.json?auth=${token}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(updated)}).catch(()=>{});
+    if(tenantId&&token) fetch(`${FIREBASE_URL}/${apBase(tenantId,farmId)}/fieldHistory.json?auth=${token}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(updated)}).catch(()=>{});
   },[fieldHistory,fields,tenantId,token,farmId]);
   // Farm-wide bulk harvest entry (FarmHarvestView) — same total-÷-acres
   // mechanism as farm-wide expenses: enter total bushels for one crop across
@@ -5649,7 +5650,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
       merged[common]={...(merged[common]||{}),[activeYear]:{...(merged[common]?.[activeYear]||{}),bushels:bu,yieldPerAc:acres>0?+(bu/acres).toFixed(2):undefined,source:"manual",lastUpdated:now}};
     });
     setFieldHistory(merged);
-    if(tenantId&&token) fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/fieldHistory.json?auth=${token}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(merged)}).catch(()=>{});
+    if(tenantId&&token) fetch(`${FIREBASE_URL}/${apBase(tenantId,farmId)}/fieldHistory.json?auth=${token}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(merged)}).catch(()=>{});
   },[fieldHistory,fields,activeYear,tenantId,token,farmId]);
   // Removes a single crop's entire imported APH history (all years) from one field — for
   // cleaning up a crop that got attributed to the wrong field during an APH import (e.g. a
@@ -5657,7 +5658,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
   // fixed). Deletes only that one field+crop sub-path, not the whole aphData tree.
   const deleteAphCrop=useCallback((fieldCommon,crop)=>{
     if(!tenantId||!token) return;
-    const url=`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/aphData/${encodeURIComponent(fieldCommon)}/${encodeURIComponent(crop)}.json?auth=${token}`;
+    const url=`${FIREBASE_URL}/${apBase(tenantId,farmId)}/aphData/${encodeURIComponent(fieldCommon)}/${encodeURIComponent(crop)}.json?auth=${token}`;
     fetch(url,{method:"DELETE"})
       .then(()=>{
         setAphData(prev=>{
@@ -5679,7 +5680,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
       const deleted=p.find(f=>f.id===id);
       if(deleted&&tenantId&&token){(async()=>{
         try{
-          const DB="https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+          const DB=FIREBASE_URL;
           const data=await fetch(`${DB}/${flBase(tenantId,farmId)}/fields.json?auth=${token}`).then(r=>r.json());
           if(!data) return;
           const match=Object.entries(data).find(([,f])=>f.name===deleted.common);
@@ -5701,7 +5702,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
     // use the returned field's id immediately without waiting on the state update.
     // ── Sync to FieldLog — update existing (keep boundary) or add to Default Farm ──
     if(tenantId&&token){(async()=>{
-      const DB="https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+      const DB=FIREBASE_URL;
       const norm=s=>(s||"").trim().toLowerCase();
       try{
         // Get all farm paths (Default + named farms)
@@ -5893,7 +5894,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
           :mainView==="detail"&&selectedField?(<FieldDetail field={selectedField} onUpdateIncome={updateIncome} onUpdateExpense={updateExpense} onResetExpense={resetExpense} onUpdateActualExpense={updateActualExpense} onSaveActualBushels={saveActualBushels} onUpdate={updateField} onDelete={deleteField} activeYear={activeYear} allFields={fields} years={years} createYear={createYear} switchYear={switchYear} fieldRestrictions={fieldRestrictions} tenantId={tenantId} token={token} fieldHistory={fieldHistory} flSeedLogs={flSeedLogs} perms={perms} onSaveFieldHistory={(common,hist)=>{
             const updated={...fieldHistory,[common]:hist};
             setFieldHistory(updated);
-            if(tenantId&&token) fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${apBase(tenantId,farmId)}/fieldHistory.json?auth=${token}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(updated)}).catch(()=>{});
+            if(tenantId&&token) fetch(`${FIREBASE_URL}/${apBase(tenantId,farmId)}/fieldHistory.json?auth=${token}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(updated)}).catch(()=>{});
           }}/>)
           :(<FieldsTable fields={filtered} onSelect={selectField} onExportCSV={()=>exportCSV(filtered,tenantId,farmName,fieldHistory,activeYear,contractedByCrop)} onPrint={()=>openPrint(fields,"all",tenantId,farmName,fieldHistory,activeYear,contractedByCrop)} seedLogs={flSeedLogs} fieldHistory={fieldHistory} activeYear={activeYear} perms={perms}/>)}
       </div>

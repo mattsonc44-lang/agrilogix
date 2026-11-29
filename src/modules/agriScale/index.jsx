@@ -3,6 +3,7 @@ import { dbRead, dbWrite, dbSafeWrite, dbListen } from "../../core/firebase.js";
 import { obj2arr, genId } from "../../core/helpers.js";
 import { sumLoadsBushels, sumLoadsLbs, lastLoadDateISO, buildGuaranteeProgress, buildBinSummary, detectCropMismatch, detectBinOverfill, mergeFarmFields, mergeFarmBins, buildMarketingSummary, contractDeliveryStatus } from "../../core/agriscale.js";
 import { getPerms } from "../../core/permissions.js";
+import { FIREBASE_URL } from "../../core/config.js";
 
 // ── Decimal-safe numeric text input sanitizer ────────────────────────────────
 // Plain <input type="number"> is a native browser control whose typing behavior
@@ -1035,7 +1036,7 @@ Object.entries(byCrop).forEach(([crop, v]) => {
 payload[crop] = { ...v, lastUpdated: new Date().toISOString(), source: "agriscale" };
 });
 try {
-await fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/${AP_BASE}/contracts/${year}.json?auth=${token}`, {
+await fetch(`${FIREBASE_URL}/${AP_BASE}/contracts/${year}.json?auth=${token}`, {
 method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
 });
 } catch (e) { console.warn("Contract mirror to AgriPlan failed", e); }
@@ -1367,7 +1368,7 @@ const apFailures = [];
 for (const r of toAgriPlan) {
 try {
 const aYr = new Date(r.date).getFullYear();
-const url = `https://agrilogix-1bd06-default-rtdb.firebaseio.com/${AP_BASE}/fieldHistory/${encodeURIComponent(r.apCommon)}/${aYr}.json?auth=${token}`;
+const url = `${FIREBASE_URL}/${AP_BASE}/fieldHistory/${encodeURIComponent(r.apCommon)}/${aYr}.json?auth=${token}`;
 const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" },
 body: JSON.stringify({
 crop: r.grainName, yield: r.yieldPerAc, acres: String(r.acres),

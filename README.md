@@ -1,0 +1,70 @@
+# Agri Logix
+
+Farm management platform: field activity logging, grain cart / scale tracking,
+equipment service records and farm planning, for multiple farms per organization.
+
+- **Frontend:** React 18, bundled by esbuild into `public/bundle.js` (no framework, inline styles).
+- **Data:** Firebase Realtime Database over REST (`src/core/firebase.js`) + Firebase Auth.
+- **Server:** Netlify Functions in `netlify/functions/` (AI parsing via Claude, invite email).
+- **Hosting:** Netlify — builds on every push to the deployed branch.
+
+## Day-to-day
+
+```bash
+npm install          # once
+npm run dev          # rebuilds public/bundle.js on every save
+npm run check        # lint + tests + build — run this before pushing
+```
+
+To view the app locally, serve `public/` (e.g. `npx serve public`). You'll also need a
+`public/config.js` (Netlify generates it at build time; it is git-ignored):
+
+```js
+window.__FIREBASE_API_KEY__ = "…"; window.__ADMIN_UID__ = "…"; window.__STRIPE_KEY__ = "";
+```
+
+`public/bundle.js` is a build output and is **not** committed — Netlify builds it.
+
+## Where things live
+
+| Path | What it is |
+|---|---|
+| `src/App.jsx` | App shell: login/session, tenant + farm selection, module switching (URL hash) |
+| `src/core/` | Shared logic. **`config.js` holds the Firebase URL, module list, prices and roles.** |
+| `src/core/authGuard.js` | Silently refreshes expired Firebase tokens and retries the request |
+| `src/modules/<name>/index.jsx` | One file per product module (see below) |
+| `src/auth/`, `src/onboarding/`, `src/admin/` | Login, first-run wizard/terms, admin & org panels |
+| `netlify/functions/` | Serverless endpoints — **every file here is deployed as an endpoint** |
+| `netlify/lib/` | Code shared by functions: `config.js` (models, DB URL), `auth-check.js` |
+| `scripts/nightly-backup.mjs` | Nightly Firebase → Google Drive backup (GitHub Actions) |
+
+| Module id | Name | Firebase path |
+|---|---|---|
+| `fieldlog` | AgriField | `tenants/{id}/fieldlog` |
+| `agriScale` | AgriScale | `tenants/{id}/agriScale` |
+| `serviceLog` | AgriService | `tenants/{id}/serviceLog` |
+| `agriPlan` | AgriPlan | `tenants/{id}/[farms/{farmId}/]agriPlan` |
+
+User profiles live at `users/{uid}` (with `tenantId`); org data at `tenants/{tenantId}/…`.
+
+## Common changes
+
+- **Change the Claude model** used by the server: `netlify/lib/config.js` → `MODELS`.
+- **Change the Firebase database:** `src/core/config.js` (browser) and `netlify/lib/config.js` (server).
+- **Add a Netlify function:** new file in `netlify/functions/`; start with
+  `const { checkAuth } = require("../lib/auth-check");` and reject when `auth.error` is set.
+- **Add a module:** add it to `MODULES` in `src/core/config.js`, create
+  `src/modules/<id>/index.jsx`, and render it in `src/App.jsx`.
+- Pure logic (calculations, parsing) belongs in `src/core/*.js` with a `*.test.js` next to it.
+
+## Environment variables (Netlify)
+
+| Name | Used by |
+|---|---|
+| `FIREBASE_API_KEY` | browser (via `config.js`) and `auth-check` |
+| `ANTHROPIC_KEY` | AI functions (server only) |
+| `ADMIN_UID`, `STRIPE_KEY` | browser |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` | `send-invite` |
+
+GitHub secrets for the nightly backup: `FIREBASE_DB_SECRET`, `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `DRIVE_FOLDER_ID`.

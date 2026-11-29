@@ -6,7 +6,7 @@
 //   SMTP_PASSWORD = (already set in Netlify)
 
 const nodemailer = require("nodemailer");
-const { checkAuth } = require("./auth-check");
+const { checkAuth } = require("../lib/auth-check");
 
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {

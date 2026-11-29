@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { T, S, mkBtn } from "../core/theme.js";
 import { dbRead, dbWrite } from "../core/firebase.js";
-import { MODULES, ROLES } from "../core/config.js";
+import { MODULES, ROLES, FIREBASE_URL } from "../core/config.js";
 import { genId, slugify } from "../core/helpers.js";
 import { obj2arr } from "../core/helpers.js";
 import InviteModal from "./InviteModal.jsx";
@@ -271,7 +271,7 @@ function CleanDuplicatesBtn({ tenantId, token, T }) {
   const clean = async () => {
     if (!window.confirm(`Remove duplicate fields from AgriField (all farms) for this tenant? AgriPlan fields are not affected.`)) return;
     setStatus("running");
-    const DB = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+    const DB = FIREBASE_URL;
     const yr = new Date().getFullYear();
     try {
       // ── Get all FieldLog farm paths ──────────────────────────────────────
@@ -391,7 +391,7 @@ export default function AdminPanel({ user, token, onBack, onViewTenant, adminVie
   useEffect(() => {
     if(!token) return;
     setTenantViewLoading(true);
-    const DB = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+    const DB = FIREBASE_URL;
     fetch(`${DB}/tenants.json?auth=${token}&shallow=true`)
       .then(r => r.json())
       .then(ids => {

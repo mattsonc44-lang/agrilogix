@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { T, S, mkBtn } from "./core/theme.js";
-import { MODULES, FB_CONFIGURED, ROLES } from "./core/config.js";
+import { MODULES, FB_CONFIGURED, ROLES, FIREBASE_URL } from "./core/config.js";
 import { dbRead, dbWrite, dbListen } from "./core/firebase.js";
 import { authRefreshToken } from "./core/firebase.js";
 import { installAuthGuard, onSessionRefreshed } from "./core/authGuard.js";
@@ -109,7 +109,7 @@ export default function App() {
   // ── Terms acceptance check — fires for ALL users on every login ─────────────
   useEffect(()=>{
     if(!session?.idToken||!session?.localId) return;
-    fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/users/${session.localId}/termsAccepted.json?auth=${session.idToken}`)
+    fetch(`${FIREBASE_URL}/users/${session.localId}/termsAccepted.json?auth=${session.idToken}`)
       .then(r=>r.json()).then(d=>{ if(!d?.version) setShowTerms(true); }).catch(()=>{});
   },[session?.idToken,session?.localId]);
 
@@ -122,7 +122,7 @@ export default function App() {
   useEffect(()=>{
     if(!profile?.tenantId||!session?.idToken) return;
     if(profile.role!=="owner") return;
-    const base = `https://agrilogix-1bd06-default-rtdb.firebaseio.com/tenants/${profile.tenantId}`;
+    const base = `${FIREBASE_URL}/tenants/${profile.tenantId}`;
     fetch(`${base}/setup.json?auth=${session.idToken}`)
       .then(r=>r.json())
       .then(async d=>{

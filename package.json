@@ -4,17 +4,23 @@
   "description": "Agri Logix — Farm Management Platform",
   "scripts": {
     "build": "esbuild src/index.jsx --bundle --outfile=public/bundle.js --loader:.jsx=jsx --jsx=automatic --define:process.env.NODE_ENV='\"production\"'",
-    "dev":   "esbuild src/index.jsx --bundle --outfile=public/bundle.js --loader:.jsx=jsx --jsx=automatic --watch",
-    "test":  "vitest run"
+    "dev": "esbuild src/index.jsx --bundle --outfile=public/bundle.js --loader:.jsx=jsx --jsx=automatic --watch",
+    "test": "vitest run",
+    "lint": "eslint src netlify scripts",
+    "check": "npm run lint && npm test && npm run build"
   },
   "devDependencies": {
     "esbuild": "^0.21.0",
-    "vitest":  "^2.1.0"
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^15.15.0",
+    "vitest": "^2.1.0"
   },
   "dependencies": {
-    "react":       "^18.3.0",
-    "react-dom":   "^18.3.0",
-    "jszip":       "^3.10.1",
-    "nodemailer":  "^6.9.0"
+    "jszip": "^3.10.1",
+    "nodemailer": "^6.9.0",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0"
   }
 }

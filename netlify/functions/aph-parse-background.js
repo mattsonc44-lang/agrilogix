@@ -19,9 +19,10 @@
 //   on success: { status: "done", data: { insured, county, units: [...] }, updatedAt }
 //   on failure: { status: "error", error: "<message>", updatedAt }
 
-const { checkAuth } = require("./auth-check");
+const { FIREBASE_DB_URL, ANTHROPIC_API_URL, MODELS, anthropicHeaders } = require("../lib/config");
+const { checkAuth } = require("../lib/auth-check");
 
-const AGRILOGIX_DB_URL = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+const AGRILOGIX_DB_URL = FIREBASE_DB_URL;
 
 async function writeResult(dbUrl, tenantId, jobId, batchIndex, idToken, payload) {
   const url = `${dbUrl}/tenants/${tenantId}/aphJobs/${jobId}/batches/${batchIndex}/result.json?auth=${idToken}`;
@@ -178,15 +179,11 @@ IMPORTANT: Some pages in a multi-page document are boilerplate — legal definit
 {"insured":"","county":"","policyNumber":"","units":[]}`;
 
   try {
-    const resp = await fetch("https://api.anthropic.com/v1/messages", {
+    const resp = await fetch(ANTHROPIC_API_URL, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": ANTHROPIC_KEY,
-        "anthropic-version": "2023-06-01",
-      },
+      headers: anthropicHeaders(ANTHROPIC_KEY),
       body: JSON.stringify({
-        model: "claude-sonnet-4-6",
+        model: MODELS.ACCURATE,
         max_tokens: 32000, // Sonnet supports up to 128k on the standard API — a dense multi-unit page's JSON can easily exceed the old 8000 cap
         messages: [{
           role: "user",

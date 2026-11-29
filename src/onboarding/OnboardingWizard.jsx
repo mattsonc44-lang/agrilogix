@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { ImportAPHModal } from "../modules/agriPlan/index.jsx";
+import { FIREBASE_URL } from "../core/config.js";
 
-const DB = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+const DB = FIREBASE_URL;
 
 const ALL_CROPS = [
   "Spring Wheat","Winter Wheat","CC WW","CC HAD","Barley","Durum",

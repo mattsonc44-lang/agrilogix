@@ -5,6 +5,7 @@ import { obj2arr } from "../../core/helpers.js";
 import { degToCompass, fmtWeather, evaluateSprayWindow, HIGH_WIND_MPH, LOW_WIND_MPH, RAIN_PROB_PCT, HIGH_TEMP_F } from "../../core/weather.js";
 import { getPerms, REDACTED } from "../../core/permissions.js";
 import { calcTankMixTotals } from "../../core/fieldlog.js";
+import { FIREBASE_URL } from "../../core/config.js";
 
 // ── Google Fonts ──────────────────────────────────────────────────────
 if (!document.getElementById("fl-fonts")) {
@@ -1438,7 +1439,7 @@ return(
 }
 
 // ── Spraying Form ─────────────────────────────────────────────────────
-function SprayingForm({v,set,products={},onAddChemical,acres}){
+function SprayingForm({v,set,products={},onAddChemical,acres,token=""}){
 const mix=v.tankMix||[];
 const add=()=>set({...v,tankMix:[...mix,{id:genId(),chemical:"",oz:"",unit:"oz/ac"}]});
 const upd=(id,f,val)=>set({...v,tankMix:mix.map(c=>c.id===id?{...c,[f]:val}:c)});
@@ -1978,7 +1979,7 @@ useEffect(() => {
 if(type !== "seeding" || !tenantId || !token || !field?.name) return;
 setAgriPlanSuggestion(null); setAgriPlanApplied(false);
 const year = new Date().getFullYear();
-fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/tenants/${tenantId}/agriPlan/fields/${year}.json?auth=${token}`)
+fetch(`${FIREBASE_URL}/tenants/${tenantId}/agriPlan/fields/${year}.json?auth=${token}`)
 .then(r => r.json())
 .then(d => {
 if(!d) return;
@@ -2234,7 +2235,7 @@ Dismiss
 )}
 </>}
 {type==="spraying" &&<>
-<SprayingForm v={data} set={setData} products={products} onAddChemical={onAddChemical} acres={field?.acres}/>
+<SprayingForm v={data} set={setData} products={products} onAddChemical={onAddChemical} acres={field?.acres} token={token}/>
 <div style={{background:"#F0F6FF",border:"2px solid #6090C0",borderRadius:"6px",padding:"10px 14px",margin:"8px 0"}}>
 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"6px"}}>
 <div style={{fontWeight:700,color:"#1A3A5C",fontSize:"12px"}}>🌬️ SPRAY CONDITIONS</div>
@@ -3947,6 +3948,26 @@ Add {checked.size>0?checked.size:""} Selected
 }
 
 // ── Products Library Modal ────────────────────────────────────────────────────
+// Converts a calcTankMixTotals() line item (the actual amount applied, in
+// whatever unit the chemical was logged in) into the unit the chemical's
+// on-hand inventory is tracked in. Returns null when there's no reliable
+// conversion (e.g. inventory tracked in "totes" — no fixed size to assume),
+// so the caller can skip decrementing rather than guess.
+function chemAmountInInvUnit(tot, invUnit){
+if(!tot || tot.total==null) return null;
+const totalUnit=(tot.totalUnit||"").toLowerCase();
+const gal=tot.totalGal;
+if(gal!=null && !tot.totalGalAmbiguous){
+if(invUnit==="gal") return gal;
+if(invUnit==="L") return gal*3.78541;
+if(invUnit==="qt") return gal*4;
+}
+const lbsPerUnit = {lbs:1, oz:1/16, g:1/453.592, kg:2.20462};
+if(invUnit==="lbs" && lbsPerUnit[totalUnit]!=null) return tot.total*lbsPerUnit[totalUnit];
+if(invUnit.toLowerCase()===totalUnit) return tot.total;
+return null;
+}
+
 function ProductsModal({ products, onSave, onClose, token }) {
 const [tab, setTab] = useState("seeds");
 const [pickerOpen, setPickerOpen] = useState(false);
@@ -4022,25 +4043,6 @@ const UNITS_FERT = ["lbs/ac","kg/ac","gal/ac","L/ac","tons/ac"];
 // from UNITS_CHEM (which is per-acre application rate), since what's sitting
 // in the shed is a total quantity, not a rate.
 const UNITS_INV = ["gal","L","lbs","qt","totes"];
-// Converts a calcTankMixTotals() line item (the actual amount applied, in
-// whatever unit the chemical was logged in) into the unit the chemical's
-// on-hand inventory is tracked in. Returns null when there's no reliable
-// conversion (e.g. inventory tracked in "totes" — no fixed size to assume),
-// so the caller can skip decrementing rather than guess.
-function chemAmountInInvUnit(tot, invUnit){
-if(!tot || tot.total==null) return null;
-const totalUnit=(tot.totalUnit||"").toLowerCase();
-const gal=tot.totalGal;
-if(gal!=null && !tot.totalGalAmbiguous){
-if(invUnit==="gal") return gal;
-if(invUnit==="L") return gal*3.78541;
-if(invUnit==="qt") return gal*4;
-}
-const lbsPerUnit = {lbs:1, oz:1/16, g:1/453.592, kg:2.20462};
-if(invUnit==="lbs" && lbsPerUnit[totalUnit]!=null) return tot.total*lbsPerUnit[totalUnit];
-if(invUnit.toLowerCase()===totalUnit) return tot.total;
-return null;
-}
 
 const add = (cat, defaults) => setItems(p => ({ ...p, [cat]: [...p[cat], { id: genId(), ...defaults }] }));
 const upd = (cat, id, k, v) => setItems(p => ({ ...p, [cat]: p[cat].map(x => x.id === id ? { ...x, [k]: v } : x) }));
@@ -4638,7 +4640,7 @@ offline: {bg:"#E08030", label:"Offline — cached data"},
 // Load AgriPlan crop list so FieldLog uses the same crops
 useEffect(()=>{
 if(!tenantId||!token) return;
-fetch(`https://agrilogix-1bd06-default-rtdb.firebaseio.com/tenants/${tenantId}/agriPlan/crops.json?auth=${token}`)
+fetch(`${FIREBASE_URL}/tenants/${tenantId}/agriPlan/crops.json?auth=${token}`)
 .then(r=>r.json()).then(d=>{ if(Array.isArray(d)&&d.length>0) setTenantCrops(d); }).catch(()=>{});
 },[tenantId,token]);
 
@@ -4897,7 +4899,7 @@ const addField=(f)=>{
 const nf=[...fields,f]; setFields(nf); persist(nf,activities); setView("home");
 // ── Sync to AgriPlan (current year) ─────────────────────────────────────
 if(tenantId&&token){(async()=>{
-const DB="https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+const DB=FIREBASE_URL;
 const yr=new Date().getFullYear().toString();
 const apPath=`tenants/${tenantId}/agriPlan/fields/${yr}`;
 try{
