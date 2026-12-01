@@ -47,6 +47,22 @@ window.__FIREBASE_API_KEY__ = "…"; window.__ADMIN_UID__ = "…"; window.__STRI
 
 User profiles live at `users/{uid}` (with `tenantId`); org data at `tenants/{tenantId}/…`.
 
+### Module layout (`fieldlog` — the pattern for splitting the others)
+
+```
+src/modules/fieldlog/
+  index.jsx          FieldLogModule: state, data loading/saving, which view is shown
+  components/        one React component per file (views, modals, cards)
+    forms/           the per-activity forms (Seeding, Spraying, Scouting, …)
+  constants.js       crop lists, activity types, chemical reference data
+  chemicalsDb.js     the built-in chemical label database
+  geo.js             shapefile / GeoJSON / KML import, legal-description → boundary
+  reports.js         printable report HTML
+  theme.js, utils.js
+```
+
+`agriPlan`, `agriScale` and `serviceLog` are still single large files.
+
 ## Common changes
 
 - **Change the Claude model** used by the server: `netlify/lib/config.js` → `MODELS`.
