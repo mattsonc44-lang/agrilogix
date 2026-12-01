@@ -61,7 +61,11 @@ src/modules/fieldlog/
   theme.js, utils.js
 ```
 
-`agriPlan`, `agriScale` and `serviceLog` are still single large files.
+`agriScale` follows the same layout, plus `components/tabs/` (one file per tab: Scale,
+Bins, Fields, Market, Comm, Report) and `components/modals/`. Its `index.jsx` keeps all
+state and save logic and passes each tab exactly the values it uses as props.
+
+`agriPlan` and `serviceLog` are still single large files.
 
 ## Common changes
 
