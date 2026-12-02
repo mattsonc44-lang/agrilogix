@@ -65,7 +65,10 @@ src/modules/fieldlog/
 Bins, Fields, Market, Comm, Report) and `components/modals/`. Its `index.jsx` keeps all
 state and save logic and passes each tab exactly the values it uses as props.
 
-`agriPlan` and `serviceLog` are still single large files.
+`serviceLog` uses `components/views/` (one per tab), `components/modals/`, and
+`components/ui.jsx` for the shared form pieces (`Mo` modal, `Fg`/`Fi`/`Fs`/`Fr` fields).
+
+`agriPlan` is still a single large file.
 
 ## Common changes
 
