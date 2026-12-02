@@ -68,7 +68,14 @@ state and save logic and passes each tab exactly the values it uses as props.
 `serviceLog` uses `components/views/` (one per tab), `components/modals/`, and
 `components/ui.jsx` for the shared form pieces (`Mo` modal, `Fg`/`Fi`/`Fs`/`Fr` fields).
 
-`agriPlan` is still a single large file.
+`agriPlan` is split the same way: `components/views/` (farm-wide screens), `components/field/`
+(the field page and its tabs), `components/modals/`, plus `calc.js` (profit math),
+`rotation.js` (rotation rules and eligibility), `storage.js` (local cache and sync), `print.js`.
+Values the main component refreshes on every render (the farm's rates, crop list, APH data…)
+live on the shared `ps` object in `planState.js`.
+
+**Farm-specific data:** everything built for Flat Acre Farms / Via Terra is in
+`src/modules/agriPlan/farmData/flatAcre.js` and is gated by `isFlatAcreTenant(tenantId)`.
 
 ## Common changes
 

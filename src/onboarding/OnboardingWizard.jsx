@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { ImportAPHModal } from "../modules/agriPlan/index.jsx";
+import { ImportAPHModal } from "../modules/agriPlan/components/modals/ImportAPHModal.jsx";
 import { FIREBASE_URL } from "../core/config.js";
 
 const DB = FIREBASE_URL;
