@@ -5,6 +5,7 @@
 export const ps = {
   rotationConfig: null, // set below DEFAULT_ROTATION_CONFIG
   isAgriLogixTenant: false,
+  flatAcreData: false, // true only for Flat Acre's own farms (see usesFlatAcreData)
   expRates: null,
   cropRates: null,
   tenantCrops: null,

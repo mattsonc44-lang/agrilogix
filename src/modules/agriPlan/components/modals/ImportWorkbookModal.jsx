@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FIREBASE_URL } from "../../../../core/config.js";
+import { VIA_TERRA_FARM_ID } from "../../farmData/flatAcre.js";
 
 // ── One-time Flat Acre Farms / Via Terra workbook import ───────────────────
 // Uses the currently logged-in user's own Firebase session (tenantId/token from
@@ -10,8 +11,7 @@ export function ImportWorkbookModal({ tenantId, token, onClose }) {
   const [status, setStatus] = useState("idle"); // idle | running | done | error
   const [log, setLog] = useState([]);
   const addLog = (msg) => setLog(l => [...l, msg]);
-  const VIA_TERRA_FARM_ID = "viaterra";
-  const DB = FIREBASE_URL;
+    const DB = FIREBASE_URL;
   const fieldKey = (f) => `${(f.common||"").trim().toLowerCase()}|${String(f.fieldNum||"").trim().toLowerCase()}`;
 
   async function dbGet(path) {

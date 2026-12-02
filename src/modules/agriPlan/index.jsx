@@ -19,7 +19,7 @@ import { FieldsTable } from "./components/views/FieldsTable.jsx";
 import { HistoryView } from "./components/views/HistoryView.jsx";
 import { RotationPlanView } from "./components/views/RotationPlanView.jsx";
 import { ALL_CROPS, DATA_VERSION } from "./constants.js";
-import { CROP_EXP_DEFAULTS, DEFAULT_RATES, isFlatAcreTenant } from "./farmData/flatAcre.js";
+import { CROP_EXP_DEFAULTS, DEFAULT_RATES, isFlatAcreTenant, usesFlatAcreData } from "./farmData/flatAcre.js";
 import { ps } from "./planState.js";
 import { exportCSV, openPrint } from "./print.js";
 import { isFieldCropFlagged, setRotationConfig } from "./rotation.js";
@@ -30,6 +30,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
   // Configure Firebase and localStorage mode for this tenant
  ps.isAgriLogixTenant = !!tenantId;
   ps.tenantIdCache = tenantId || null;
+  ps.flatAcreData = usesFlatAcreData(tenantId, farmId);
   initAgriPlan(tenantId, token, farmId);
   // Standalone (no tenantId) mode is the original single-user AgriPlan with
   // no accounts at all — always full access there. Inside Agri Logix, this

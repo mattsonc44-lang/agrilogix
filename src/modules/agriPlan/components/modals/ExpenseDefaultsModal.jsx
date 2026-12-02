@@ -3,6 +3,7 @@ import { FIREBASE_URL } from "../../../../core/config.js";
 import { CROPS_LIST, EXP } from "../../constants.js";
 import { CROP_EXP_DEFAULTS, DEFAULT_RATES } from "../../farmData/flatAcre.js";
 import { apBase } from "../../utils.js";
+import { ps } from "../../planState.js";
 
 export function ExpenseDefaultsModal({ tenantId, token, farmId, expenseDefaults, cropExpDefaults, onSave, onClose }) {
   const [baseRates, setBaseRates] = useState({...expenseDefaults});
@@ -54,9 +55,9 @@ export function ExpenseDefaultsModal({ tenantId, token, farmId, expenseDefaults,
             <div style={{fontSize:12,color:"#7a9260",marginTop:3}}>Per-acre rates used as defaults for all fields on this account. Override per-field in the field detail.</div>
           </div>
           <div style={{display:"flex",gap:8}}>
-            <button onClick={copyFAVT} style={{background:"#f0f4e8",border:"1px solid #8ab870",borderRadius:5,padding:"5px 12px",fontSize:11,cursor:"pointer",color:"#3a6020",fontFamily:"inherit"}}>
+            {(ps.flatAcreData || !tenantId) && <button onClick={copyFAVT} style={{background:"#f0f4e8",border:"1px solid #8ab870",borderRadius:5,padding:"5px 12px",fontSize:11,cursor:"pointer",color:"#3a6020",fontFamily:"inherit"}}>
               Copy AgriLogix Defaults
-            </button>
+            </button>}
             <button onClick={onClose} style={{background:"none",border:"1px solid #ccdda0",borderRadius:6,padding:"4px 12px",cursor:"pointer",color:"#7a9260",fontSize:13}}>✕</button>
           </div>
         </div>

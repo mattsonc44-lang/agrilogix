@@ -7,7 +7,7 @@ import { FieldHistoryTab } from "./FieldHistoryTab.jsx";
 import { FieldTrendsTab } from "./FieldTrendsTab.jsx";
 import { SeedLogSection } from "./SeedLogSection.jsx";
 import { ALL_CROPS, EXP } from "../../constants.js";
-import { GLOBALLY_INELIGIBLE, YEAR_LABELS, isFlatAcreTenant } from "../../farmData/flatAcre.js";
+import { GLOBALLY_INELIGIBLE, YEAR_LABELS } from "../../farmData/flatAcre.js";
 import { ps } from "../../planState.js";
 import { computeEligibleCrops, getPlantbackWarnings, getRotationRules, resolveFieldHistoryEntry } from "../../rotation.js";
 import { decOnly, f$, f2 } from "../../utils.js";
@@ -70,7 +70,7 @@ export function FieldDetail({field,onUpdateIncome,onUpdateExpense,onResetExpense
   // it were a generic benchmark. Everyone else just doesn't get a prior-year
   // comparison here (no fabricated substitute) until they've entered their
   // own actuals over a few seasons.
-  const showPriorYearCompare=isFlatAcreTenant(tenantId);
+  const showPriorYearCompare=ps.flatAcreData;
   const priorRates=showPriorYearCompare?YEAR_LABELS[priorYear]:null;
   const actual=calcActual(field);
   const TB=(t,l)=>(<button onClick={()=>setTab(t)} style={{padding:"8px 18px",fontSize:11,cursor:"pointer",border:"none",background:"none",color:tab===t?"#1a7010":"#6a8a50",borderBottom:tab===t?"2px solid #5cb850":"2px solid transparent",fontFamily:"'Barlow',sans-serif",textTransform:"uppercase",letterSpacing:0.8}}>{l}</button>);

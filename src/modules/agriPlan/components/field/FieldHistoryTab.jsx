@@ -3,7 +3,7 @@ import { fbSaveFields } from "../../firebase.js";
 import { calc, getCropProfitability } from "../../calc.js";
 import { RevenueInputModal } from "../modals/RevenueInputModal.jsx";
 import { ALL_CROPS, EXP } from "../../constants.js";
-import { CROP_EXP_DEFAULTS, DEFAULT_RATES, WORKBOOK_PRODUCTION, isFlatAcreTenant } from "../../farmData/flatAcre.js";
+import { CROP_EXP_DEFAULTS, DEFAULT_RATES, WORKBOOK_PRODUCTION } from "../../farmData/flatAcre.js";
 import { ps } from "../../planState.js";
 import { getCropSuggestions, resolveFieldHistoryEntry } from "../../rotation.js";
 import { loadHistRevenue, saveHistRevenue } from "../../storage.js";
@@ -126,7 +126,7 @@ export function FieldHistoryTab({ field, activeYear, allFields, years, createYea
     // with a same-named field never has Flat Acre's actual $ figures folded
     // into their history table.
   const wbFieldKey2 = field.common + '|' + field.fieldNum;
-  const wbField = isFlatAcreTenant(tenantId) ? (WORKBOOK_PRODUCTION[fieldKey] || WORKBOOK_PRODUCTION[wbFieldKey2]) : null;
+  const wbField = ps.flatAcreData ? (WORKBOOK_PRODUCTION[fieldKey] || WORKBOOK_PRODUCTION[wbFieldKey2]) : null;
     if (wbField) {
       for (const yr of HIST_YEARS_ALL) {
         if (map[yr]) continue;

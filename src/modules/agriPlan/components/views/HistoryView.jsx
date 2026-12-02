@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { HIST_YEARS } from "../../constants.js";
-import { HISTORY_DATA, isFlatAcreTenant } from "../../farmData/flatAcre.js";
+import { HISTORY_DATA } from "../../farmData/flatAcre.js";
+import { ps } from "../../planState.js";
 import { checkRotationViolations } from "../../rotation.js";
 import { cropColor } from "../../utils.js";
 
@@ -16,7 +17,7 @@ export function HistoryView({ fields, allFields, onSelectField, aphData=null, fi
   // history, or a brand-new tenant with nothing entered yet would see someone
   // else's actual farm/crop data. See resolveFieldHistoryEntry for the same rule.
   const histData = useMemo(() => {
-    if (!aphData && !fieldHistory) return isFlatAcreTenant(tenantId) ? HISTORY_DATA : {};
+    if (!aphData && !fieldHistory) return ps.flatAcreData ? HISTORY_DATA : {};
     const built = {};
 
     const ensureField = (fieldCommon) => {
@@ -51,7 +52,7 @@ export function HistoryView({ fields, allFields, onSelectField, aphData=null, fi
       });
     }
 
-    return Object.keys(built).length > 0 ? built : (isFlatAcreTenant(tenantId) ? HISTORY_DATA : {});
+    return Object.keys(built).length > 0 ? built : (ps.flatAcreData ? HISTORY_DATA : {});
   }, [aphData, fieldHistory, allFields, tenantId]);
 
   const [, forceUpdate] = useState(0);

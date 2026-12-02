@@ -75,7 +75,11 @@ Values the main component refreshes on every render (the farm's rates, crop list
 live on the shared `ps` object in `planState.js`.
 
 **Farm-specific data:** everything built for Flat Acre Farms / Via Terra is in
-`src/modules/agriPlan/farmData/flatAcre.js` and is gated by `isFlatAcreTenant(tenantId)`.
+`src/modules/agriPlan/farmData/flatAcre.js`. Its history, prices and default costs are used
+only by Flat Acre's own two farms (`usesFlatAcreData(tenantId, farmId)` → `ps.flatAcreData`);
+every other account — and any new farm added under Flat Acre's account — starts blank.
+The AgriService "Import Maintenance History" button (Mattson Bros' equipment workbook,
+`public/mattsonMaintenanceData.json`) shows only for an organization named Mattson Bros.
 
 ## Common changes
 

@@ -600,3 +600,9 @@ export const INITIAL_FIELDS = [
 // fetch(`${FIREBASE_URL}/users/${JSON.parse(localStorage.getItem("al_session")).localId}.json?auth=${JSON.parse(localStorage.getItem("al_session")).idToken}`).then(r=>r.json()).then(d=>console.log("tenantId:", d.tenantId))
 const FLAT_ACRE_TENANT_ID = "Kya4wOKb5naH6ngRwoaKNuntJdw2_org";
 export const isFlatAcreTenant = (tenantId) => !!tenantId && tenantId === FLAT_ACRE_TENANT_ID;
+// Flat Acre's account has two farms that use this data: its main farm
+// ("default") and Via Terra. Any other farm — another account, or a new farm
+// added under Flat Acre's own account — starts with a clean slate.
+export const VIA_TERRA_FARM_ID = "viaterra";
+export const usesFlatAcreData = (tenantId, farmId) =>
+  isFlatAcreTenant(tenantId) && (!farmId || farmId === "default" || farmId === VIA_TERRA_FARM_ID);

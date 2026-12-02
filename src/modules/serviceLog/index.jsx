@@ -31,7 +31,11 @@ import { SL_CSS } from "./theme.js";
 import { findInvItemByPairs, nextInvNum, resolveInvLink, sumCost, today } from "./utils.js";
 
 // ── Main ──────────────────────────────────────────────────────────
-export default function ServiceLogModule({ tenantId, token, persist, userProfile, initialTab, initialAction }) {
+// The maintenance-history import loads Mattson Bros' own equipment workbook
+// (public/mattsonMaintenanceData.json), so only their account sees it.
+export const isMattsonBrosOrg = (orgName) => /mattson\s*bro/i.test(orgName || "");
+
+export default function ServiceLogModule({ tenantId, orgName, token, persist, userProfile, initialTab, initialAction }) {
   // Owner/manager/operator tiering — same shared model as AgriPlan/AgriScale,
   // see core/permissions.js. Standalone (no tenantId) mode predates accounts
   // entirely, so it stays full-access.
@@ -451,7 +455,7 @@ export default function ServiceLogModule({ tenantId, token, persist, userProfile
             {tab==="fleet"&&!selVeh&&<button className="btn btn-primary btn-sm" onClick={()=>{setEdit(null);setModal("vehicle");}}>+ Add Equipment</button>}
             {tab==="vendors"&&<button className="btn btn-primary btn-sm" onClick={()=>{setEdit(null);setModal("vendor");}}>+ Add Vendor</button>}
             {tab==="parts"&&<button className="btn btn-primary btn-sm" onClick={()=>{setEdit(null);setModal("invItem");}}>+ Add Item</button>}
-            <button className="btn btn-ghost btn-sm" onClick={()=>setModal("importMaintenance")}>📥 Import Maintenance History</button>
+            {(!tenantId||isMattsonBrosOrg(orgName))&&<button className="btn btn-ghost btn-sm" onClick={()=>setModal("importMaintenance")}>📥 Import Maintenance History</button>}
           </div>
         </div>
 

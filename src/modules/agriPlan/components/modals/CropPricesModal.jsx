@@ -2,14 +2,19 @@ import { useState } from "react";
 import { FIREBASE_URL } from "../../../../core/config.js";
 import { ALL_CROPS, CROP_TYPICAL } from "../../constants.js";
 import { apBase } from "../../utils.js";
+import { ps } from "../../planState.js";
 
 // ── Crop Prices Editor ────────────────────────────────────────────────────────
 export function CropPricesModal({ tenantId, token, farmId, tenantCrops, cropPrices, onSave, onClose }) {
-  const crops = tenantCrops.length > 0 ? tenantCrops : ALL_CROPS.filter(c => CROP_TYPICAL[c]);
+  // Built-in typical prices are Flat Acre's numbers: only their farms (and the
+  // standalone app) get them pre-filled. Every other farm starts blank.
+  const builtIn = ps.flatAcreData || !tenantId;
+  const typical = (c) => (builtIn && CROP_TYPICAL[c]) || {};
+  const crops = tenantCrops.length > 0 ? tenantCrops : (builtIn ? ALL_CROPS.filter(c => CROP_TYPICAL[c]) : ALL_CROPS);
   const [prices, setPrices] = useState(() => {
     const init = {};
     crops.forEach(c => {
-      const t = CROP_TYPICAL[c] || {};
+      const t = typical(c);
       const saved = cropPrices[c] || {};
       init[c] = {
         priceGuar: saved.priceGuar ?? t.priceGuar ?? 0,
@@ -30,7 +35,7 @@ export function CropPricesModal({ tenantId, token, farmId, tenantCrops, cropPric
   const copyDefaults = () => {
     const init = {};
     crops.forEach(c => {
-      const t = CROP_TYPICAL[c] || {};
+      const t = typical(c);
       init[c] = { priceGuar: t.priceGuar || 0, projPrice: t.projPrice || 0, coverageLevel: 75 };
     });
     setPrices(init);
@@ -84,10 +89,10 @@ export function CropPricesModal({ tenantId, token, farmId, tenantCrops, cropPric
             </div>
           </div>
           <div style={{display:"flex",gap:8}}>
-            <button onClick={copyDefaults} style={{background:"#f0f4e8",border:"1px solid #8ab870",borderRadius:5,
+            {builtIn && <button onClick={copyDefaults} style={{background:"#f0f4e8",border:"1px solid #8ab870",borderRadius:5,
               padding:"5px 12px",fontSize:11,cursor:"pointer",color:"#3a6020",fontFamily:"inherit",whiteSpace:"nowrap"}}>
               Copy AgriLogix Defaults
-            </button>
+            </button>}
             <button onClick={onClose} style={{background:"none",border:"1px solid #ccdda0",borderRadius:6,
               padding:"4px 12px",cursor:"pointer",color:"#7a9260",fontSize:13}}>✕</button>
           </div>
@@ -115,7 +120,7 @@ export function CropPricesModal({ tenantId, token, farmId, tenantCrops, cropPric
             </tr>
           </thead>
           <tbody>
-            {crops.filter(c => CROP_TYPICAL[c]).map((crop,i) => (
+            {crops.filter(c => !builtIn || CROP_TYPICAL[c]).map((crop,i) => (
               <tr key={crop} style={{background:i%2===0?"#f6f9f0":"#fff",borderBottom:"1px solid #e0eccc"}}>
                 <td style={{padding:"5px 10px",fontWeight:600,color:"#1a4010"}}>{crop}</td>
                 <td style={{padding:"4px 8px"}}>

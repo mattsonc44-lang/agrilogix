@@ -1,5 +1,5 @@
 import { ALL_CROPS, FERTILITY_PROFILES, PLAUSIBLE_YEAR } from "./constants.js";
-import { GLOBALLY_INELIGIBLE, HISTORY_DATA, isFlatAcreTenant } from "./farmData/flatAcre.js";
+import { GLOBALLY_INELIGIBLE, HISTORY_DATA } from "./farmData/flatAcre.js";
 import { ps } from "./planState.js";
 
 // ── Default rotation rules config (editable, stored in Firebase) ─────────────
@@ -124,7 +124,7 @@ export function getFertilityWarning(crop, soilTest) {
 // tenant — a different customer with a field also named e.g. "Home Place"
 // would otherwise silently inherit Flat Acre's actual rotation history for
 // it. Gated the same way the one-time workbook importer already is, via
-// isFlatAcreTenant(tenantId). Every other tenant gets real answers only:
+// ps.flatAcreData. Every other tenant gets real answers only:
 // their own manually-entered / APH-imported history, or nothing yet.
 export function resolveFieldHistoryEntry(field, manualHistory, tenantId) {
   // Merge manual entries with APH-imported years, same priority order as the
@@ -147,7 +147,7 @@ export function resolveFieldHistoryEntry(field, manualHistory, tenantId) {
   // Legacy fallback only if this field has NEITHER manual entries NOR any
   // imported APH data yet, AND only for the one tenant this seed data
   // actually belongs to.
-  if (!isFlatAcreTenant(tenantId)) return null;
+  if (!ps.flatAcreData) return null;
   const keyFn = field.common + '|' + field.fieldNum;
   if (HISTORY_DATA[keyFn]) return HISTORY_DATA[keyFn];
   const keyLegal = field.common + '|' + field.legal;

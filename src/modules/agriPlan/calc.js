@@ -63,9 +63,12 @@ export function getCropProfitability(crop, acres, fieldCommon) {
   const tp          = ps.cropPrices?.[crop];
   const coverageLevel = tp?.coverageLevel>0 ? tp.coverageLevel : 75;
   const buGuar      = Math.round(aphYield*(coverageLevel/100)*10)/10;
-  const priceGuar   = tp?.priceGuar>0 ? tp.priceGuar : (t?.priceGuar || 0);
+  // Built-in price fallbacks are Flat Acre's numbers — other farms start blank
+  // until they enter their own prices in 💲 Prices.
+  const builtIn     = ps.flatAcreData || !ps.isAgriLogixTenant;
+  const priceGuar   = tp?.priceGuar>0 ? tp.priceGuar : (builtIn ? (t?.priceGuar || 0) : 0);
   const soldPrice   = tp?.projPrice>0 ? tp.projPrice :
-                    ((typeof CROP_SOLD_PRICES!=="undefined"&&CROP_SOLD_PRICES[crop]) || t?.projPrice || 0);
+                    (builtIn ? (CROP_SOLD_PRICES[crop] || t?.projPrice || 0) : 0);
 
   const guarRevPerAc = buGuar*priceGuar;
   const guarRev      = guarRevPerAc*acres;
