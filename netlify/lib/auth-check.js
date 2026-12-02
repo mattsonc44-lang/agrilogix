@@ -1,4 +1,4 @@
-// netlify/functions/auth-check.js
+// netlify/lib/auth-check.js
 // Two-layer auth for all Netlify functions:
 //   1. Verify the Firebase ID token is valid
 //   2. Confirm that user exists in the Agri Logix user database
@@ -8,8 +8,9 @@
 // it's the same var netlify.toml injects into the client bundle) instead of a
 // separate FIREBASE_WEB_API_KEY, which was never actually set and caused every
 // function behind checkAuth to reject valid tokens as "Unauthorized."
+const { FIREBASE_DB_URL } = require("./config");
 const FIREBASE_API_KEY  = process.env.FIREBASE_API_KEY;   // Firebase web API key
-const AGRILOGIX_DB_URL  = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+const AGRILOGIX_DB_URL  = FIREBASE_DB_URL;
 
 function deny(msg, status = 401) {
   return {

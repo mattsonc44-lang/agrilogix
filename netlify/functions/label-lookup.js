@@ -2,11 +2,12 @@
 // Looks up herbicide/pesticide label data using Claude AI
 // Results cached in Firebase — same chemical never calls Claude twice
 
+const { FIREBASE_DB_URL, ANTHROPIC_API_URL, MODELS, anthropicHeaders } = require("../lib/config");
 const CROPS = ["Wheat","Durum","Barley","Oats","Canola","Flax","Peas","Lentils","Chickpeas","Mustard","Corn","Soybeans","Sunflowers","Alfalfa","Hay"];
-const DB    = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+const DB    = FIREBASE_DB_URL;
 const CACHE_TTL_DAYS = 60; // re-fetch label data after 60 days
 
-const { checkAuth } = require("./auth-check");
+const { checkAuth } = require("../lib/auth-check");
 
 // ── Per-user rate limiting (in-memory, resets on cold start) ─────────────────
 // Max 20 label lookups per user per hour
@@ -95,15 +96,11 @@ If not found: {"found": false}
 Crops to check for plantback: ${CROPS.join(", ")}`;
 
   try {
-    const resp = await fetch("https://api.anthropic.com/v1/messages", {
+    const resp = await fetch(ANTHROPIC_API_URL, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": ANTHROPIC_KEY,
-        "anthropic-version": "2023-06-01",
-      },
+      headers: anthropicHeaders(ANTHROPIC_KEY),
       body: JSON.stringify({
-        model: "claude-haiku-4-5-20251001",
+        model: MODELS.FAST,
         max_tokens: 600,
         messages: [{ role: "user", content: prompt }],
       }),

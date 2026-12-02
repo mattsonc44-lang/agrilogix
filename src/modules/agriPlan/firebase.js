@@ -1,9 +1,10 @@
+import { FIREBASE_URL } from "../../core/config.js";
 // src/modules/agriPlan/firebase.js
 // Tenant-isolated REST implementation — no window.firebase SDK needed.
 // Inside Agri Logix (tenantId provided): stores at tenants/{tenantId}/agriPlan/ in Agri Logix Firebase
 // Standalone (no tenantId): uses original agriplan-49d52 Firebase
 
-const AGRILOGIX_URL = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+const AGRILOGIX_URL = FIREBASE_URL;
 const STANDALONE_URL = "https://agriplan-49d52-default-rtdb.firebaseio.com";
 
 let _tenantId = null;
@@ -76,12 +77,13 @@ export function fbWatchFields(year, callback) {
   sse.addEventListener("put", (e) => {
     try {
       const { data } = JSON.parse(e.data);
-      // Always call callback — pass [] when null so dbLoaded still gets set
-      callback(data ? sortFields(data) : []);
+      // Always call callback — pass [] when null so dbLoaded still gets set.
+      // fromServer:true means this is the server's real answer (even if empty).
+      callback(data ? sortFields(data) : [], { fromServer: true });
     } catch (_) {}
   });
   // Unblock on SSE error too
-  sse.onerror = () => { try { callback([]); } catch(_) {} };
+  sse.onerror = () => { try { callback([], { fromServer: false }); } catch(_) {} };
   return () => sse.close();
 }
 

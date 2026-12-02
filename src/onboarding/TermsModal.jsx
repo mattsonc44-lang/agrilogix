@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { FIREBASE_URL } from "../core/config.js";
 
-const DB = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
+const DB = FIREBASE_URL;
 const TERMS_VERSION = "1.0";
 
 // ── Terms & Disclaimer Modal ───────────────────────────────────────────────────

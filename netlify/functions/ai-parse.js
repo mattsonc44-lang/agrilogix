@@ -1,4 +1,5 @@
-const { checkAuth } = require("./auth-check");
+const { ANTHROPIC_API_URL, MODELS, anthropicHeaders } = require("../lib/config");
+const { checkAuth } = require("../lib/auth-check");
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return { statusCode: 405, body: 'Method not allowed' };
@@ -24,15 +25,11 @@ exports.handler = async (event) => {
     const apiKey = process.env.ANTHROPIC_KEY;
     if (!apiKey) return { statusCode: 500, body: JSON.stringify({ error: 'ANTHROPIC_KEY not set' }) };
 
-    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    const resp = await fetch(ANTHROPIC_API_URL, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
+      headers: anthropicHeaders(apiKey),
       body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001',
+        model: MODELS.FAST,
         max_tokens: 400,
         messages: [{ role: 'user', content: prompt }],
       }),
