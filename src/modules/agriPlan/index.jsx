@@ -1,9 +1,10 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { initAgriPlan, fbSaveFields, fbLoadYears, fbLoadHistRevenue, fbWatchFields, fbWatchFieldHistory, fbWatchContracts, fbLoadRotationRules } from "./firebase.js";
-import { getPerms, REDACTED } from "../../core/permissions.js";
+import { getPerms } from "../../core/permissions.js";
 import { FIREBASE_URL } from "../../core/config.js";
 import { calc, calcActual } from "./calc.js";
-import { SCard } from "./components/SCard.jsx";
+import { Menu, SubTabs } from "./components/Menu.jsx";
+import { OverviewView } from "./components/views/OverviewView.jsx";
 import { AddFieldForm } from "./components/field/AddFieldForm.jsx";
 import { FieldDetail } from "./components/field/FieldDetail.jsx";
 import { CropPricesModal } from "./components/modals/CropPricesModal.jsx";
@@ -24,7 +25,7 @@ import { ps } from "./planState.js";
 import { exportCSV, openPrint } from "./print.js";
 import { isFieldCropFlagged, setRotationConfig } from "./rotation.js";
 import { clearTenantQueue, loadFields, loadTenantFieldsCache, loadTenantQueue, loadYears, lsKey, saveFields, saveHistRevCache, saveTenantFieldsCache, saveYears } from "./storage.js";
-import { apBase, f$, f2, flBase } from "./utils.js";
+import { apBase, flBase } from "./utils.js";
 
 export default function AgriPlanModule({ tenantId, token, userProfile, persist, farmId, farmName } = {}){
   // Configure Firebase and localStorage mode for this tenant
@@ -52,7 +53,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
   const[expanded,setExpanded]=useState(()=>tenantId?new Set([]):new Set([]));
   const[addMode,setAddMode]=useState(false);
   const[searchQ,setSearchQ]=useState("");
-  const[mainView,setMainView]=useState("table");
+  const[mainView,setMainView]=useState("overview");
   const[showNewYear,setShowNewYear]=useState(false);
 
   const [dbLoaded, setDbLoaded] = useState(false);
@@ -269,7 +270,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
       const f = fields.find(x=>x.common===stored.fieldCommon);
       if(f){ setSelectedField(f); setMainView("detail"); return; }
     }
-    if(stored.mainView && ["history","expenses","harvest","rotationPlan"].includes(stored.mainView)){
+    if(stored.mainView && ["overview","table","history","expenses","harvest","rotationPlan"].includes(stored.mainView)){
       setMainView(stored.mainView);
     }
   },[fields]);
@@ -379,7 +380,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
     setMainView("table");
   },[years]);
   const filtered=useMemo(()=>{let fs=fields;if(entityFilter!=="all")fs=fs.filter(f=>f.entity===entityFilter);if(searchQ){const q=searchQ.toLowerCase();fs=fs.filter(f=>f.common?.toLowerCase().includes(q)||f.farm?.toLowerCase().includes(q)||f.crop?.toLowerCase().includes(q)||f.legal?.toLowerCase().includes(q));}return fs;},[fields,entityFilter,searchQ]);
-  const totals=useMemo(()=>filtered.reduce((a,f)=>{const c=calc(f);return{acres:a.acres+f.acres,revenue:a.revenue+c.revenue,guarantee:a.guarantee+c.guarantee,expenses:a.expenses+c.expenses,net:a.net+c.net};},{acres:0,revenue:0,guarantee:0,expenses:0,net:0}),[filtered]);
+  const totals=useMemo(()=>fields.reduce((a,f)=>{const c=calc(f);return{acres:a.acres+f.acres,revenue:a.revenue+c.revenue,guarantee:a.guarantee+c.guarantee,expenses:a.expenses+c.expenses,net:a.net+c.net};},{acres:0,revenue:0,guarantee:0,expenses:0,net:0}),[fields]);
   // Grain marketing contracts (AgriScale) aren't tied to specific fields, so
   // unlike `totals` above this isn't filtered by entity/search — it's always
   // the farm's whole contracted position, same scope AgriScale's MARKET tab
@@ -577,6 +578,14 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
     })();}
     return field;
   },[tenantId,token]);
+  // Top-level section for the current view (Overview / Fields / Crop Plan / Budget).
+  const section = addMode ? "fields"
+    : mainView==="overview" ? "overview"
+    : (mainView==="rotationPlan"||mainView==="history") ? "plan"
+    : (mainView==="expenses"||mainView==="harvest") ? "budget"
+    : "fields";
+  const showHistory = !tenantId||!!aphData||Object.keys(fieldHistory||{}).length>0;
+  const goTo = view => { setMainView(view); setSelectedField(null); setAddMode(false); };
   const selectField=f=>{setSelectedField(typeof f==="object"?f:fields.find(x=>x.id===f)||null);setMainView("detail");setAddMode(false);};
 
   return(<div style={{display:"flex",flexDirection:"column",height:"100vh",background:"#f1f5eb",color:"#1a3010",fontFamily:"'Barlow',sans-serif",overflow:"hidden"}}>
@@ -604,66 +613,64 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
       onClose={()=>setShowRatesEditor(false)}/>}
     {showImportAPH&&<ImportAPHModal tenantId={tenantId} token={token} farmId={farmId} fields={fields} onCreateField={addField} onUpdateField={updateField} onClose={()=>setShowImportAPH(false)} onImported={(data)=>{setAphData(data);setShowImportAPH(false);}}/>}
     {showImportWorkbook&&isFlatAcreTenant(tenantId)&&<ImportWorkbookModal tenantId={tenantId} token={token} onClose={()=>setShowImportWorkbook(false)}/>}
-    {/* Header */}
-    <div style={{background:"#1e3a18",borderBottom:"1px solid #2a5020",padding:"0 20px",display:"flex",alignItems:"center",gap:16,height:56,boxSizing:"border-box",flexShrink:0}}>
-      <span style={{fontFamily:"'Playfair Display',serif",fontSize:19,color:"#c8e8a0",letterSpacing:0.5}}>🌾 AgriPlan</span>
-      <span style={{fontSize:10,color:"#7aaa60",borderLeft:"1px solid #3a6020",paddingLeft:12,textTransform:"uppercase",letterSpacing:1.5}}>Farm Income &amp; Expense Planner</span>
-      {/* Year switcher */}
+    {/* Header: farm + year, save status, ⋯ export and ⚙ settings menus */}
+    <div style={{background:"#1e3a18",padding:"0 20px",display:"flex",alignItems:"center",gap:16,height:52,boxSizing:"border-box",flexShrink:0}}>
+      <span style={{fontFamily:"'Playfair Display',serif",fontSize:19,color:"#c8e8a0",letterSpacing:0.5,whiteSpace:"nowrap"}}>🌾 AgriPlan</span>
+      {farmName&&<span style={{fontSize:12,color:"#9aca80",borderLeft:"1px solid #3a6020",paddingLeft:12,whiteSpace:"nowrap"}}>{farmName}</span>}
+      {/* Year switcher — deleting a year lives in the ⚙ menu so it can't be hit by accident */}
       <div style={{display:"flex",alignItems:"center",background:"rgba(255,255,255,0.08)",borderRadius:6,padding:"2px 4px",gap:2}}>
         {years.map(yr=>(
-          <div key={yr} style={{display:"flex",alignItems:"center",borderRadius:4,background:yr===activeYear?"#4a9030":"transparent",transition:"background 0.15s"}}>
-            <button onClick={()=>switchYear(yr)}
-              style={{padding:"3px 10px",border:"none",cursor:"pointer",fontSize:12,fontWeight:yr===activeYear?700:400,
-                background:"transparent",color:yr===activeYear?"#e8fce0":"#8ac870",
-                fontFamily:"'IBM Plex Mono',monospace",borderRadius:4}}>
-              {yr}
-            </button>
-            {years.length>1&&(
-              <button onClick={()=>{if(window.confirm(`Delete the ${yr} plan? This cannot be undone.`)) deleteYear(yr);}}
-                title={`Delete ${yr} plan`}
-                style={{padding:"1px 4px",border:"none",background:"transparent",cursor:"pointer",
-                  color:yr===activeYear?"rgba(255,255,255,0.4)":"rgba(255,255,255,0.2)",fontSize:10,lineHeight:1,
-                  borderRadius:3}}
-                onMouseEnter={e=>e.currentTarget.style.color="#ff9090"}
-                onMouseLeave={e=>e.currentTarget.style.color=yr===activeYear?"rgba(255,255,255,0.4)":"rgba(255,255,255,0.2)"}>
-                ✕
-              </button>
-            )}
-          </div>
+          <button key={yr} onClick={()=>switchYear(yr)}
+            style={{padding:"3px 10px",border:"none",cursor:"pointer",fontSize:12,fontWeight:yr===activeYear?700:400,
+              background:yr===activeYear?"#4a9030":"transparent",color:yr===activeYear?"#e8fce0":"#8ac870",
+              fontFamily:"'IBM Plex Mono',monospace",borderRadius:4}}>
+            {yr}
+          </button>
         ))}
-        <button onClick={()=>setShowNewYear(true)}
-          title="Start a new plan year"
-          style={{padding:"3px 8px",borderRadius:4,border:"1px dashed rgba(255,255,255,0.3)",cursor:"pointer",fontSize:13,
-            background:"transparent",color:"#7aaa60",marginLeft:2,lineHeight:1}}>
+        <button onClick={()=>setShowNewYear(true)} title="Start a new plan year"
+          style={{padding:"3px 8px",borderRadius:4,border:"1px dashed rgba(255,255,255,0.3)",cursor:"pointer",fontSize:13,background:"transparent",color:"#7aaa60",marginLeft:2,lineHeight:1}}>
           +
         </button>
       </div>
       <div style={{marginLeft:"auto",display:"flex",gap:8,alignItems:"center"}}>
-        {canUndo&&<button onClick={handleUndo} title="Undo last change" style={{background:"rgba(255,255,255,0.1)",border:"1px solid rgba(255,255,255,0.2)",borderRadius:4,padding:"4px 10px",color:"#a8d880",fontSize:10,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>↩ Undo</button>}
+        {canUndo&&<button onClick={handleUndo} title="Undo last change" style={{background:"rgba(255,255,255,0.1)",border:"1px solid rgba(255,255,255,0.2)",borderRadius:4,padding:"4px 10px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>↩ Undo</button>}
         {saveStatus==='saving'&&<span style={{fontSize:10,color:"#90c870",opacity:0.8}}>⟳ Saving...</span>}
-        <button onClick={()=>setShowRulesEditor(true)} style={{background:"rgba(255,255,255,0.1)",border:"1px solid rgba(255,255,255,0.2)",borderRadius:4,padding:"4px 10px",color:"#a8d880",fontSize:10,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}} title="Edit rotation rules">⚙ Rotation Rules</button>
-        <button onClick={()=>{setMainView("rotationPlan");setSelectedField(null);setAddMode(false);}} style={{background:mainView==="rotationPlan"?"#2a5a18":"rgba(255,255,255,0.08)",border:"1px solid #3a6028",borderRadius:4,padding:"5px 12px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}} title="Plan next year's crop across every field">🌱 Plan Next Year</button>
         {saveStatus==='saved'&&<span style={{fontSize:10,color:"#90e870"}}>✓ Saved</span>}
         {saveStatus==='queued'&&<span style={{fontSize:11,color:"#ffb060",background:"rgba(255,150,50,0.15)",padding:"3px 10px",borderRadius:4,border:"1px solid #ffb060"}} title="Saved on this device — will sync automatically when signal returns">⚠ Offline — saved locally</span>}
         {saveStatus==='error'&&<span style={{fontSize:11,color:"#ff6050",background:"rgba(255,80,50,0.15)",padding:"3px 10px",borderRadius:4,border:"1px solid #ff6050",cursor:"pointer"}} title="Click to retry" onClick={()=>saveFields(activeYear,fields,(s)=>setSaveStatus(s))}>⚠ Save failed — tap to retry</span>}
-        <button onClick={()=>{setMainView("table");setSelectedField(null);setAddMode(false);}} style={{background:mainView==="table"&&!addMode?"#2a5a18":"rgba(255,255,255,0.08)",border:"1px solid #3a6028",borderRadius:4,padding:"5px 12px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>All Fields</button>
-        {(!tenantId||aphData||Object.keys(fieldHistory||{}).length>0)&&<button onClick={()=>{setMainView("history");setSelectedField(null);setAddMode(false);}} style={{background:mainView==="history"?"#2a5a18":"rgba(255,255,255,0.08)",border:"1px solid #3a6028",borderRadius:4,padding:"5px 12px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>📅 History</button>}
-        {perms.canViewCosts&&<button onClick={()=>{setMainView("expenses");setSelectedField(null);setAddMode(false);}} style={{background:mainView==="expenses"?"#2a5a18":"rgba(255,255,255,0.08)",border:"1px solid #3a6028",borderRadius:4,padding:"5px 12px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>💰 Expenses</button>}
-        {perms.canViewCosts&&<button onClick={()=>{setMainView("harvest");setSelectedField(null);setAddMode(false);}} style={{background:mainView==="harvest"?"#2a5a18":"rgba(255,255,255,0.08)",border:"1px solid #3a6028",borderRadius:4,padding:"5px 12px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>🌾 Harvest</button>}
-        <button onClick={()=>{setAddMode(true);setMainView("add");setSelectedField(null);}} style={{background:"#4a9030",border:"none",borderRadius:4,padding:"5px 14px",color:"#e8fce0",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>+ Add Field</button>
-        {tenantId&&<button onClick={()=>setShowImportAPH(true)} style={{background:"rgba(255,255,255,0.08)",border:"1px solid #3a6028",borderRadius:4,padding:"5px 12px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>📥 Import APH</button>}
-        {isFlatAcreTenant(tenantId)&&<button onClick={()=>setShowImportWorkbook(true)} style={{background:"rgba(255,255,255,0.08)",border:"1px solid #3a6028",borderRadius:4,padding:"5px 12px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>📥 Import Workbook</button>}
-        {tenantId&&perms.canViewCosts&&<button onClick={()=>setShowRatesEditor(true)} style={{background:"rgba(255,255,255,0.08)",border:"1px solid #3a6028",borderRadius:4,padding:"5px 12px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>⚙️ Rates</button>}
-        {tenantId&&<button onClick={()=>setShowCropsMgr(true)} style={{background:"rgba(255,255,255,0.08)",border:"1px solid #3a6028",borderRadius:4,padding:"5px 12px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>🌾 Crops</button>}
-        {tenantId&&perms.canViewCosts&&<button onClick={()=>setShowPricesEditor(true)} style={{background:"rgba(255,255,255,0.08)",border:"1px solid #3a6028",borderRadius:4,padding:"5px 12px",color:"#a8d880",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>💲 Prices</button>}
-        {perms.canReport&&<button onClick={()=>exportCSV(filtered,tenantId,farmName,fieldHistory,activeYear,contractedByCrop)} style={{background:"rgba(255,255,255,0.1)",border:"1px solid #4a7a40",borderRadius:4,padding:"5px 12px",color:"#90d898",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>↓ CSV</button>}
-        {perms.canReport&&<button onClick={()=>openPrint(fields,"all",tenantId,farmName,fieldHistory,activeYear,contractedByCrop)} title="Prints every field, regardless of the current search/entity filter" style={{background:"rgba(255,255,255,0.1)",border:"1px solid #4a6a7a",borderRadius:4,padding:"5px 12px",color:"#90b8d8",fontSize:11,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>🖨 Print All Fields</button>}
+        {perms.canReport&&<Menu label="⋯ Export" title="Export or print" items={[
+          {label:"↓ Download CSV",hint:"The fields shown on the Fields page (search/filter applies)",onClick:()=>exportCSV(filtered,tenantId,farmName,fieldHistory,activeYear,contractedByCrop)},
+          {label:"🖨 Print all fields",hint:"Every field, ignoring search and filters",onClick:()=>openPrint(fields,"all",tenantId,farmName,fieldHistory,activeYear,contractedByCrop)},
+        ]}/>}
+        <Menu label="⚙ Settings" title="Prices, costs, crops, rules and imports" items={[
+          tenantId&&perms.canViewCosts&&{label:"💲 Crop prices & insurance",hint:"Price elections, sell prices, coverage level",onClick:()=>setShowPricesEditor(true)},
+          tenantId&&perms.canViewCosts&&{label:"⚙️ Default costs per acre",hint:"Starting costs for every field, by crop",onClick:()=>setShowRatesEditor(true)},
+          tenantId&&{label:"🌾 Crop list",hint:"Crops this farm grows",onClick:()=>setShowCropsMgr(true)},
+          {label:"🔁 Rotation rules",hint:"What can follow what, and how often",onClick:()=>setShowRulesEditor(true)},
+          "divider",
+          tenantId&&{label:"📥 Import APH",hint:"From a crop insurance report",onClick:()=>setShowImportAPH(true)},
+          isFlatAcreTenant(tenantId)&&{label:"📥 Import workbook",hint:"Flat Acre / Via Terra",onClick:()=>setShowImportWorkbook(true)},
+          "divider",
+          {label:"＋ Start a new plan year",onClick:()=>setShowNewYear(true)},
+          years.length>1&&{label:`🗑 Delete the ${activeYear} plan`,danger:true,onClick:()=>{if(window.confirm(`Delete the ${activeYear} plan? This cannot be undone.`)) deleteYear(activeYear);}},
+        ]}/>
       </div>
+    </div>
+    {/* Sections */}
+    <div style={{background:"#26461f",padding:"0 20px",display:"flex",alignItems:"flex-end",gap:4,height:40,flexShrink:0}}>
+      {[["overview","Overview","overview"],["fields","Fields","table"],["plan","Crop Plan","rotationPlan"],perms.canViewCosts&&["budget","Budget","expenses"]].filter(Boolean).map(([id,label,view])=>(
+        <button key={id} onClick={()=>goTo(view)}
+          style={{border:"none",borderRadius:"6px 6px 0 0",padding:"9px 22px",cursor:"pointer",fontSize:13,fontFamily:"'Barlow',sans-serif",
+            fontWeight:section===id?700:500,background:section===id?"#f1f5eb":"transparent",color:section===id?"#1a4010":"#b8dca0"}}>
+          {label}
+        </button>
+      ))}
+      {section==="fields"&&<button onClick={()=>{setAddMode(true);setMainView("add");setSelectedField(null);}} style={{marginLeft:"auto",marginBottom:6,background:"#4a9030",border:"none",borderRadius:4,padding:"5px 14px",color:"#e8fce0",fontSize:12,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>+ Add Field</button>}
     </div>
 
     <div style={{display:"flex",flex:1,overflow:"hidden"}}>
       {/* Sidebar */}
-      <div style={{width:235,background:"#e6eed8",borderRight:"1px solid #c8d4b8",overflowY:"auto",flexShrink:0,display:"flex",flexDirection:"column"}}>
+      {section==="fields"&&<div style={{width:235,background:"#e6eed8",borderRight:"1px solid #c8d4b8",overflowY:"auto",flexShrink:0,display:"flex",flexDirection:"column"}}>
         <div style={{display:"flex",gap:4,padding:"8px 10px",borderBottom:"1px solid #c8d4b8"}}>
           {[["all","All"],...([...new Set(fields.map(f=>f.entity))].filter(Boolean).map(e=>[e,e.length>8?e.slice(0,7)+"…":e]))].map(([v,l])=>(<button key={v} onClick={()=>setEntityFilter(v)} style={{flex:1,fontSize:10,padding:"4px 0",borderRadius:3,border:"none",cursor:"pointer",background:entityFilter===v?"#2a7a18":"#eef4e6",color:entityFilter===v?"#ffffff":"#6a8a50",fontWeight:entityFilter===v?700:400,fontFamily:"'Barlow',sans-serif"}}>{l}</button>))}
         </div>
@@ -697,32 +704,16 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
           <div style={{fontSize:9,color:"#3a7028",textTransform:"uppercase",letterSpacing:0.8,marginBottom:5}}>Crop Acres (filtered)</div>
           {(()=>{const cm={};filtered.forEach(f=>{cm[f.crop]=(cm[f.crop]||0)+f.acres;});return Object.entries(cm).sort((a,b)=>b[1]-a[1]).slice(0,7).map(([c,ac])=>(<div key={c} style={{display:"flex",justifyContent:"space-between",fontSize:10,color:"#527a38",padding:"1px 0"}}><span>{c}</span><span style={{color:"#7a9260"}}>{ac.toFixed(0)}</span></div>));})()}
         </div>
-      </div>
+      </div>}
 
       {/* Main content */}
       <div style={{flex:1,overflowY:"auto",padding:20,background:"#f1f5eb",position:"relative"}}>
         <div aria-hidden="true" style={{position:"absolute",right:"-70px",bottom:"-70px",width:"320px",height:"320px",backgroundImage:"url(/icons/icon-512.png)",backgroundSize:"contain",backgroundRepeat:"no-repeat",opacity:0.045,pointerEvents:"none"}}/>
-        {/* Summary strip */}
-        <div style={{display:"grid",gridTemplateColumns:`repeat(${contractedTotals.bu>0?6:5},1fr)`,gap:10,marginBottom:20}}>
-          <SCard label="Acres" val={totals.acres.toFixed(0)+" ac"} color="#2a7010" sub={`${filtered.length} field units`}/>
-          {perms.canViewCosts
-            ? <SCard label="Projected Revenue" val={f$(totals.revenue)} color="#1a7010" sub={`$${f2(totals.revenue/(totals.acres||1))}/ac avg`}/>
-            : <SCard label="Projected Revenue" val={REDACTED} color="#1a7010" sub="restricted"/>}
-          {perms.canViewInsurance
-            ? <SCard label="Ins. Guarantee" val={f$(totals.guarantee)} color="#7a6010" sub={`$${f2(totals.guarantee/(totals.acres||1))}/ac avg`}/>
-            : <SCard label="Ins. Guarantee" val={REDACTED} color="#7a6010" sub="restricted"/>}
-          {perms.canViewCosts
-            ? <SCard label="Total Expenses" val={f$(totals.expenses)} color="#c05010" sub={`$${f2(totals.expenses/(totals.acres||1))}/ac avg`}/>
-            : <SCard label="Total Expenses" val={REDACTED} color="#c05010" sub="restricted"/>}
-          {perms.canViewCosts
-            ? <SCard label="Net Income" val={f$(totals.net,true)} color={totals.net>=0?"#1a7010":"#c02020"} sub="revenue − expenses"/>
-            : <SCard label="Net Income" val={REDACTED} color="#6a8a50" sub="restricted"/>}
-          {contractedTotals.bu>0&&(perms.canViewCosts
-            ? <SCard label="Contracted Revenue" val={f$(contractedTotals.revenue)} color="#1e5078" sub={`${contractedTotals.bu.toLocaleString(undefined,{maximumFractionDigits:0})} bu forward-sold`}/>
-            : <SCard label="Contracted Revenue" val={REDACTED} color="#1e5078" sub="restricted"/>)}
-        </div>
+        {section==="plan"&&!addMode&&<SubTabs value={mainView} onChange={goTo} tabs={[["rotationPlan","🌱 Next year's plan"],showHistory&&["history","📅 Crop history"]]}/>}
+        {section==="budget"&&!addMode&&<SubTabs value={mainView} onChange={goTo} tabs={[["expenses","💰 Costs"],["harvest","🌾 Harvest"]]}/>}
         {addMode?(<AddFieldForm onSave={addField} onCancel={()=>{setAddMode(false);setMainView("table");}}/>)
-          :mainView==="history"&&(!tenantId||aphData||Object.keys(fieldHistory||{}).length>0)?(<HistoryView fields={filtered} allFields={fields} onSelectField={id=>{selectField(id);}} aphData={aphData} fieldHistory={fieldHistory} onDeleteAphCrop={deleteAphCrop} tenantId={tenantId} />)
+          :mainView==="overview"?(<OverviewView fields={fields} totals={totals} contractedTotals={contractedTotals} perms={perms} activeYear={activeYear} onGo={goTo} onAddField={()=>{setAddMode(true);setMainView("add");setSelectedField(null);}}/>)
+          :mainView==="history"&&showHistory?(<HistoryView fields={filtered} allFields={fields} onSelectField={id=>{selectField(id);}} aphData={aphData} fieldHistory={fieldHistory} onDeleteAphCrop={deleteAphCrop} tenantId={tenantId} />)
           :mainView==="expenses"&&perms.canViewCosts?(<FarmExpensesView fields={fields} activeYear={activeYear} onApplyExpenses={(entity,rates)=>{pushUndo(fields);setFields(p=>p.map(f=>f.entity===entity?{...f,expenseOverrides:{...(f.expenseOverrides||{}),...rates}}:f));}} onApplyActualExpenses={applyActualExpenses} />)
           :mainView==="harvest"&&perms.canViewCosts?(<FarmHarvestView fields={fields} activeYear={activeYear} fieldHistory={fieldHistory} onApplyHarvest={applyHarvest} />)
           :mainView==="rotationPlan"?(<RotationPlanView fields={fields} fieldHistory={fieldHistory} activeYear={activeYear} fieldRestrictions={fieldRestrictions} soilTests={soilTests} tenantId={tenantId} onApplyPlan={applyRotationPlan} perms={perms} />)
