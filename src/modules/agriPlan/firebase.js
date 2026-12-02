@@ -77,12 +77,13 @@ export function fbWatchFields(year, callback) {
   sse.addEventListener("put", (e) => {
     try {
       const { data } = JSON.parse(e.data);
-      // Always call callback — pass [] when null so dbLoaded still gets set
-      callback(data ? sortFields(data) : []);
+      // Always call callback — pass [] when null so dbLoaded still gets set.
+      // fromServer:true means this is the server's real answer (even if empty).
+      callback(data ? sortFields(data) : [], { fromServer: true });
     } catch (_) {}
   });
   // Unblock on SSE error too
-  sse.onerror = () => { try { callback([]); } catch(_) {} };
+  sse.onerror = () => { try { callback([], { fromServer: false }); } catch(_) {} };
   return () => sse.close();
 }
 

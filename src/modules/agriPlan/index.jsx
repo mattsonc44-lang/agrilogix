@@ -81,6 +81,12 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
   const [soilTests,setSoilTests] = useState({}); // latest soil test per field from FieldLog
   const [saveStatus, setSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
   const saveTimer = useRef(null);
+  // Autosave must not run until this year's fields have actually loaded. Before
+  // that, `fields` is just a placeholder ([] or this browser's possibly-stale
+  // cache); saving it would overwrite the farm's real saved fields whenever the
+  // live data took longer than the 800ms autosave delay. Standalone mode loads
+  // synchronously from this browser, so it starts out loaded.
+  const fieldsLoadedRef = useRef(!tenantId);
   const undoStack = useRef([]);
   const [canUndo, setCanUndo] = useState(false);
 
@@ -92,6 +98,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
     let unsubFieldHistory = null;
     let unsubContracts = null;
     let firstLoad = true;
+    fieldsLoadedRef.current = !tenantId; // new year: wait for its data before autosaving
 
     // Load years + hist revenue + rotation rules once
     async function loadOnce(){
@@ -199,7 +206,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
 
     // Real-time listener for fields — fires immediately on connect, then on every change
     try{
-      unsubFields = fbWatchFields(activeYear, (fbFields)=>{
+      unsubFields = fbWatchFields(activeYear, (fbFields, info)=>{
         if(fbFields&&fbFields.length>0){
           // Skip our own saves (debounce: if we just saved, don't overwrite with stale data)
           // Agri Logix: always load from Firebase (fields start blank, first SSE = source of truth)
@@ -217,6 +224,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
           firstLoad = false;
           if(!tenantId){ localStorage.setItem(lsKey(activeYear),JSON.stringify(fbFields)); localStorage.setItem('agriplan_data_version',DATA_VERSION); }
         }
+        if(info?.fromServer) fieldsLoadedRef.current = true;
         setDbLoaded(true);
       });
     }catch(e){
@@ -226,6 +234,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
 
      // Safety net: unblock after 8s even if SSE never fires
     const fallbackTimer = setTimeout(() => {
+      fieldsLoadedRef.current = true; // offline: work from the local cache, as before
       setDbLoaded(true);
       if(tenantId){
         setFields(prev => {
@@ -270,7 +279,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
   },[AP_UI_KEY, selectedField, mainView]);
 
   useEffect(()=>{
-    if(fields!==null&&fields!==undefined){
+    if(fields!==null&&fields!==undefined&&fieldsLoadedRef.current){
       if(saveTimer.current) clearTimeout(saveTimer.current);
       setSaveStatus('saving');
       saveTimer.current = setTimeout(()=>{
@@ -287,7 +296,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
     }
   },[fields,activeYear]);
 
-  const switchYear=useCallback(yr=>{saveFields(activeYear,fields);setActiveYear(yr);setFields(tenantId?(loadTenantFieldsCache(tenantId,yr)||[]):loadFields(yr));setSelectedField(null);setMainView("table");setSearchQ("");},[activeYear,fields,tenantId]);
+  const switchYear=useCallback(yr=>{if(fieldsLoadedRef.current) saveFields(activeYear,fields);setActiveYear(yr);setFields(tenantId?(loadTenantFieldsCache(tenantId,yr)||[]):loadFields(yr));setSelectedField(null);setMainView("table");setSearchQ("");},[activeYear,fields,tenantId]);
   
    // Retry any queued offline save the moment the browser comes back online —
   // same behavior AgriScale already has.
