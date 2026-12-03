@@ -19,7 +19,14 @@ export function FieldHistoryTab({ field, plannedNextCrop=null, onPlanNextYear, a
   // CropSelect header picker, so both read the exact same history).
   const histEntry = useMemo(() => resolveFieldHistoryEntry(field, manualHistory, tenantId), [field.common, field.fieldNum, field.legal, manualHistory, tenantId]);
 
-  const suggestions = useMemo(() => getCropSuggestions(histEntry, activeYear, fieldRestrictions, field.common), [histEntry, activeYear, fieldRestrictions, field.common]);
+  // This year's crop counts toward next year's rotation even if it was never
+  // typed into the history list (same as the Crop Plan grid).
+  const suggestEntry = useMemo(() => {
+    const history = { ...(histEntry?.history || {}) };
+    if (field.crop && !history[activeYear]) history[activeYear] = field.crop;
+    return Object.keys(history).length ? { ...(histEntry || {}), common: field.common, history } : null;
+  }, [histEntry, field.crop, field.common, activeYear]);
+  const suggestions = useMemo(() => getCropSuggestions(suggestEntry, activeYear, fieldRestrictions, field.common), [suggestEntry, activeYear, fieldRestrictions, field.common]);
   const HIST_YEARS_ALL = ["2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025","2026"];
 
   // ── Manual history state ──────────────────────────────────────────────────
@@ -291,7 +298,7 @@ export function FieldHistoryTab({ field, plannedNextCrop=null, onPlanNextYear, a
 
           {!hasCropData && (
             <div style={{padding:"16px",background:"#f8fbf5",border:"1px solid #ccdda0",borderRadius:6,color:"#7a9260",fontSize:12}}>
-              No crop history found for this field in the workbook data.
+              No crop or revenue history for this field yet — add past years above.
             </div>
           )}
 

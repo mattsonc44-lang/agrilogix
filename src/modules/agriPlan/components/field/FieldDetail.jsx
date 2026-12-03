@@ -31,7 +31,7 @@ export function FieldDetail({field,plannedNextCrop=null,onPlanNextYear,onUpdateI
     const checker = getRotationRules()[field.crop];
     return checker ? checker(cropHistEntry.history, activeYear || "2026") : [];
   }, [field.crop, cropHistEntry, activeYear]);
-  const[tab,setTab]=useState("income");
+  const[tab,setTab]=useState("summary");
   // Crop eligibility is derived live from this field's own recorded history
   // (APH-imported + manually entered — see computeEligibleCrops) for every
   // real AgriLogix tenant. The old field.eligibleCrops property is left
@@ -73,6 +73,7 @@ export function FieldDetail({field,plannedNextCrop=null,onPlanNextYear,onUpdateI
   const showPriorYearCompare=ps.flatAcreData;
   const priorRates=showPriorYearCompare?YEAR_LABELS[priorYear]:null;
   const actual=calcActual(field);
+  const SECTION={fontSize:11,fontWeight:700,color:"#2a5a18",textTransform:"uppercase",letterSpacing:1,marginBottom:12,paddingBottom:6,borderBottom:"1px solid #dde8cc"};
   const TB=(t,l)=>(<button onClick={()=>setTab(t)} style={{padding:"8px 18px",fontSize:11,cursor:"pointer",border:"none",background:"none",color:tab===t?"#1a7010":"#6a8a50",borderBottom:tab===t?"2px solid #5cb850":"2px solid transparent",fontFamily:"'Barlow',sans-serif",textTransform:"uppercase",letterSpacing:0.8}}>{l}</button>);
 
   return(<div>
@@ -249,10 +250,10 @@ export function FieldDetail({field,plannedNextCrop=null,onPlanNextYear,onUpdateI
     <SeedLogSection fieldName={field.common} plannedCrop={field.crop} logs={(flSeedLogs||{})[field.common]||[]} tenantId={tenantId}/>
 
     {/* Tabs */}
-    <div style={{borderBottom:"1px solid #1e3020",marginBottom:20}}>{TB("income","Income")}{TB("expenses","Expenses")}{TB("eligibility","Crop Eligibility")}{TB("history","📋 History & Plan")}{TB("trends","📈 Trends")}</div>
+    <div style={{borderBottom:"1px solid #1e3020",marginBottom:20}}>{TB("summary","Summary")}{TB("crops","Crops")}{TB("costs","Costs")}</div>
 
     {/* Income Tab */}
-    {tab==="income"&&(<div>
+    {tab==="summary"&&(<div>
       {(()=>{
         const act=fieldHistory?.[field.common]?.[activeYear];
         const hasAct=act&&act.bushels>0;
@@ -322,84 +323,93 @@ export function FieldDetail({field,plannedNextCrop=null,onPlanNextYear,onUpdateI
     </div>)}
 
     {/* Expenses Tab */}
-    {tab==="expenses"&&!p.canViewCosts&&(
+    {tab==="costs"&&!p.canViewCosts&&(
       <div style={{padding:"24px 16px",textAlign:"center",color:"#8a9a7a",fontSize:12,fontStyle:"italic"}}>
         🔒 Expense figures are restricted for your role. Ask an owner or manager if you need this data.
       </div>
     )}
-    {tab==="expenses"&&p.canViewCosts&&(<div>
+    {tab==="costs"&&p.canViewCosts&&(<div>
       {/* Prior year toggle — Flat Acre's own tenant only, see showPriorYearCompare above */}
       {showPriorYearCompare && (
         <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14,padding:"8px 12px",background:"#ffffff",borderRadius:6,border:"1px solid #1e3020"}}>
           <span style={{fontSize:10,color:"#527a38",textTransform:"uppercase",letterSpacing:0.8}}>Compare to:</span>
           {Object.keys(YEAR_LABELS).map(yr=>(<button key={yr} onClick={()=>setPriorYear(yr)} style={{background:priorYear===yr?"#2a7a18":"transparent",border:"1px solid #2a4030",borderRadius:3,padding:"4px 10px",color:priorYear===yr?"#ffffff":"#6a8a50",fontSize:10,fontWeight:priorYear===yr?700:400,cursor:"pointer",fontFamily:"'Barlow',sans-serif"}}>{yr}</button>))}
-          <span style={{marginLeft:"auto",fontSize:10}}>
-            <span style={{background:"#e8f4e0",padding:"2px 8px",borderRadius:3,color:"#1a5010",fontWeight:600,marginRight:6}}>● Crop Default</span>
-            <span style={{background:"#f4ecd8",padding:"2px 8px",borderRadius:3,color:"#7a4a10",fontWeight:600}}>★ Field Override</span>
-          </span>
         </div>
       )}
-      {/* Actual $ is entered farm-wide from the 💰 Expenses screen (top nav) —
-          same total-÷-acres mechanism as the projected budget there. It shows
-          up here already split out per category; nudge any single category
-          below if this field ran different from the entity average. */}
+      {/* Actual $ can be entered for the whole farm on Budget → Costs; it shows
+          up here split out by acres. Change any category below if this field
+          ran different. */}
       {actual && (
         <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:14,padding:"8px 12px",background:"#fff8f0",border:"1px solid #e0c090",borderRadius:6}}>
-          <span style={{fontSize:11,color:"#9a7a50"}}>💰 Actual $ entered from the farm-wide Expenses screen — edit any category below to fine-tune this field.</span>
+          <span style={{fontSize:11,color:"#9a7a50"}}>💰 Actual $ includes amounts entered on Budget → Costs — change any category below for just this field.</span>
           <span style={{marginLeft:"auto",fontSize:11,color:"#8a5030",fontWeight:600}}>Currently: {f$(actual.total)}</span>
         </div>
       )}
-      {/* Column headers */}
-      <div style={{display:"grid",gridTemplateColumns:"190px 85px 85px 85px 100px 110px 110px",gap:8,padding:"5px 0",borderBottom:"1px solid #1a2a1a",marginBottom:4}}>
-        {["Category","Proj $/Ac","Crop Default","Prior Year","vs Prior Yr","Actual $ Spent","Variance"].map((h,i)=>(<div key={i} style={{fontSize:9,color:"#7a9260",textTransform:"uppercase",letterSpacing:0.8,textAlign:i>0?"right":"left"}}>{h}</div>))}
-      </div>
-      {EXP.map(([key,label])=>{
-        const rate=getRate(field,key);const cropDef=getCropDefault(field.crop,key);
-        const isOv=field.expenseOverrides&&field.expenseOverrides[key]!==undefined;
-        const prior=priorRates?priorRates[key]:null;const chg=prior!=null?rate-prior:null;const tot=rate*field.acres;
-        const actualVal=field.actualExpenses&&field.actualExpenses[key]!==undefined?field.actualExpenses[key]:"";
-        const hasActual=actualVal!==""&&actualVal!==undefined&&!isNaN(actualVal);
-        const catVariance=hasActual?(+actualVal-tot):null;
-        return(<div key={key} style={{display:"grid",gridTemplateColumns:"190px 85px 85px 85px 100px 110px 110px",gap:8,alignItems:"center",padding:"5px 0",borderBottom:"1px solid #0f1a0f",background:isOv?"#fffcf0":"transparent"}}>
-          <div style={{display:"flex",alignItems:"center",gap:6,fontSize:12,color:isOv?"#9a6010":"#5a7a48"}}>
-            <span style={{fontSize:9}}>{isOv?"★":"●"}</span>{label}
+      {/* One row per category: where the $/ac comes from, budget, actual. */}
+      {(()=>{
+        const cols=showPriorYearCompare?"minmax(150px,1.4fr) 120px 96px 96px 90px 104px 96px":"minmax(150px,1.4fr) 130px 104px 104px 116px 104px";
+        const hd=["Category","Source","Budget $/ac","Budget $",...(showPriorYearCompare?["vs prior yr"]:[]),"Actual $","vs budget"];
+        const mono={fontFamily:"'IBM Plex Mono',monospace",fontSize:12,textAlign:"right"};
+        return(<div style={{background:"#fff",border:"1px solid #ccdda8",borderRadius:8,overflow:"hidden"}}>
+          <div style={{display:"grid",gridTemplateColumns:cols,gap:8,padding:"8px 12px",background:"#1e3a18"}}>
+            {hd.map((h,i)=>(<div key={h} style={{fontSize:9,color:i>=hd.length-2?"#f0d0a8":"#c8e8a0",textTransform:"uppercase",letterSpacing:0.7,fontWeight:700,textAlign:i>1?"right":"left"}}>{h}</div>))}
           </div>
-          <div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>
-            <span style={{color:"#4a8a30",fontSize:11}}>$</span>
-            <input type="number" value={rate} step="0.01" onChange={e=>onUpdateExpense(field.id,key,e.target.value)}
-              style={{background:"#ffffff",border:`1px solid ${isOv?"#cc9400":"#b8d09a"}`,borderRadius:4,padding:"4px 6px",color:isOv?"#9a6010":"#c05010",fontFamily:"'IBM Plex Mono',monospace",fontSize:12,width:62,outline:"none",textAlign:"right"}}/>
+          {EXP.map(([key,label],i)=>{
+            const rate=getRate(field,key);const cropDef=getCropDefault(field.crop,key);
+            const isOv=field.expenseOverrides&&field.expenseOverrides[key]!==undefined;
+            const fromCrop=ps.cropRates?.[field.crop]?.[key]!==undefined;
+            const prior=priorRates?priorRates[key]:null;const chg=prior!=null?rate-prior:null;const tot=rate*field.acres;
+            const actualVal=field.actualExpenses&&field.actualExpenses[key]!==undefined?field.actualExpenses[key]:"";
+            const hasActual=actualVal!==""&&actualVal!==undefined&&!isNaN(actualVal);
+            const catVariance=hasActual?(+actualVal-tot):null;
+            const src=isOv?["Entered","#e6f0fa","#2a5a8a",`Entered for this field (default would be $${f2(cropDef)}/ac)`]
+              :fromCrop?["Crop default","#eef3e6","#5a7a40",`${field.crop||"Crop"} default from ⚙ Settings → Default costs per acre`]
+              :["Default","#eef3e6","#5a7a40","Farm default from ⚙ Settings → Default costs per acre"];
+            return(<div key={key} style={{display:"grid",gridTemplateColumns:cols,gap:8,alignItems:"center",padding:"5px 12px",background:i%2?"#fff":"#f9fbf6",borderBottom:"1px solid #eef3e6"}}>
+              <div style={{fontSize:12,color:"#1a3010"}}>{label}</div>
+              <div style={{display:"flex",alignItems:"center",gap:5}}>
+                <span title={src[3]} style={{background:src[1],color:src[2],borderRadius:10,padding:"1px 8px",fontSize:10,fontWeight:600,whiteSpace:"nowrap",cursor:"help"}}>{src[0]}</span>
+                {isOv&&(<button onClick={()=>onResetExpense(field.id,key)} title={`Use the default ($${f2(cropDef)}/ac)`} style={{background:"none",border:"none",padding:0,color:"#7a9260",fontSize:12,cursor:"pointer"}}>↺</button>)}
+              </div>
+              <div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>
+                <span style={{color:"#7a9260",fontSize:11}}>$</span>
+                <input type="number" value={rate} step="0.01" onChange={e=>onUpdateExpense(field.id,key,e.target.value)}
+                  style={{background:"#fff",border:`1px solid ${isOv?"#8ab0d8":"#d4e0c4"}`,borderRadius:4,padding:"4px 6px",color:"#1a3010",fontFamily:"'IBM Plex Mono',monospace",fontSize:12,width:70,outline:"none",textAlign:"right"}}/>
+              </div>
+              <div style={{...mono,color:"#7a9260"}}>{f$(tot)}</div>
+              {showPriorYearCompare&&<div title={prior!=null?`Prior year $${f2(prior)}/ac`:""} style={{...mono,fontSize:11,color:chg==null?"#c0c8b8":chg>0?"#c02020":chg<0?"#1a7010":"#6a8a50"}}>{chg==null?"—":`${chg>0?"+":""}${f2(chg)}`}</div>}
+              <div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>
+                <span style={{color:"#8a5030",fontSize:11}}>$</span>
+                <input type="number" value={actualVal} step="1" placeholder="—" onChange={e=>onUpdateActualExpense(field.id,key,e.target.value)}
+                  style={{background:hasActual?"#fff8f0":"#fdfaf5",border:`1px solid ${hasActual?"#e0a878":"#e4dccb"}`,borderRadius:4,padding:"4px 6px",color:"#8a5030",fontFamily:"'IBM Plex Mono',monospace",fontSize:12,width:84,outline:"none",textAlign:"right"}}/>
+              </div>
+              <div style={{...mono,fontSize:11,color:!hasActual?"#c0c8b8":catVariance>0.5?"#c02020":"#1a7010"}}>{hasActual?`${catVariance>0?"+":catVariance<0?"−":""}${f$(Math.abs(catVariance))}`:"—"}</div>
+            </div>);
+          })}
+          <div style={{display:"grid",gridTemplateColumns:cols,gap:8,alignItems:"center",padding:"9px 12px",borderTop:"2px solid #c8d4b8",background:"#f2f7ea",fontWeight:700}}>
+            <div style={{fontSize:12,color:"#1a3010"}}>Total</div>
+            <div/>
+            <div style={{...mono,color:"#c05010"}}>${f2(c.expRate)}</div>
+            <div style={{...mono,color:"#c05010"}}>{f$(c.expenses)}</div>
+            {showPriorYearCompare&&<div style={{...mono,fontSize:11,color:"#7a9260"}}>{priorRates?`$${f2(Object.values(priorRates).reduce((s,v)=>s+v,0))}`:"—"}</div>}
+            <div style={{...mono,color:"#8a5030"}}>{actual?f$(actual.total):"—"}</div>
+            <div style={{...mono,color:!actual?"#c0c8b8":actual.total>c.expenses?"#c02020":"#1a7010"}}>{actual?`${actual.total>c.expenses?"+":actual.total<c.expenses?"−":""}${f$(Math.abs(actual.total-c.expenses))}`:"—"}</div>
           </div>
-          <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11,color:"#6a8a50",textAlign:"right",display:"flex",alignItems:"center",justifyContent:"flex-end",gap:4}}>
-            ${f2(cropDef)}
-            {isOv&&(<button onClick={()=>onResetExpense(field.id,key)} title="Reset to crop default" style={{background:"#fff3d4",border:"1px solid #4a3010",borderRadius:3,padding:"1px 5px",color:"#8a6010",fontSize:9,cursor:"pointer"}}>↺</button>)}
-          </div>
-          <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11,color:"#7a9260",textAlign:"right"}}>{prior!=null?`$${f2(prior)}`:"—"}</div>
-          <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11,textAlign:"right",color:chg==null?"#c0c8b8":chg>0?"#c02020":chg<0?"#1a7010":"#6a8a50"}}>{chg==null?"—":`${chg>0?"+":""}${f2(chg)} (${chg>0?"+":""}${prior>0?(chg/prior*100).toFixed(1):0}%)`}</div>
-          <div style={{display:"flex",alignItems:"center",gap:3,justifyContent:"flex-end"}}>
-            <span style={{color:"#8a5030",fontSize:11}}>$</span>
-            <input type="number" value={actualVal} step="1" placeholder="0" onChange={e=>onUpdateActualExpense(field.id,key,e.target.value)}
-              style={{background:hasActual?"#fff8f0":"#ffffff",border:`1px solid ${hasActual?"#e0a878":"#d8ceb8"}`,borderRadius:4,padding:"4px 6px",color:"#8a5030",fontFamily:"'IBM Plex Mono',monospace",fontSize:12,width:78,outline:"none",textAlign:"right"}}/>
-          </div>
-          <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11,textAlign:"right",color:!hasActual?"#c0c8b8":catVariance>0?"#c02020":"#1a7010"}}>{hasActual?`${catVariance>0?"+":""}${f2(catVariance)}`:"—"}</div>
         </div>);
-      })}
-      <div style={{display:"grid",gridTemplateColumns:"190px 85px 85px 85px 100px 110px 110px",gap:8,alignItems:"center",padding:"9px 0",borderTop:"2px solid #2a4030",marginTop:4}}>
-        <div style={{fontSize:12,color:"#3a5a28",fontWeight:600}}>TOTAL EXPENSES</div>
-        <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:12,color:"#c05010",textAlign:"right"}}>${f2(c.expRate)}/ac</div>
-        <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11,color:"#6a8a50",textAlign:"right"}}>${f2(EXP.reduce((s,[k])=>s+getCropDefault(field.crop,k),0))}/ac</div>
-        <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11,color:"#7a9260",textAlign:"right"}}>{priorRates?`$${f2(Object.values(priorRates).reduce((s,v)=>s+v,0))}/ac`:"—"}</div>
-        <div></div>
-        <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:13,color:"#8a5030",textAlign:"right",fontWeight:600}}>{actual?f$(actual.total):"—"}</div>
-        <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:13,textAlign:"right",fontWeight:600,color:!actual?"#c0c8b8":actual.total>c.expenses?"#c02020":"#1a7010"}}>{actual?`${actual.total>c.expenses?"+":""}${f$(actual.total-c.expenses,true)}`:"—"}</div>
+      })()}
+      <div style={{fontSize:10,color:"#8a9a70",marginTop:8,fontStyle:"italic"}}>
+        Changing a budget $/ac here only affects this field. To enter a cost for the whole farm or an entity at once, use Budget → Costs.
       </div>
     </div>)}
 
-    {/* Eligibility Tab */}
-    {tab==="eligibility"&&(<div>
+    {tab==="crops"&&(<FieldHistoryTab field={field} plannedNextCrop={plannedNextCrop} onPlanNextYear={onPlanNextYear} activeYear={activeYear||"2026"} allFields={allFields} years={years} createYear={createYear} switchYear={switchYear} onUpdate={onUpdate} tenantId={tenantId} manualHistory={fieldHistory[field.common]||{}} fieldRestrictions={fieldRestrictions} onSaveHistory={hist=>onSaveFieldHistory&&onSaveFieldHistory(field.common,hist)}/>)}
+    {/* Crop eligibility (Crops tab, under history & plan) */}
+    {tab==="crops"&&(<div style={{marginTop:28}}>
+      <div style={SECTION}>Crop eligibility</div>
       <p style={{fontSize:12,color:"#5a7a40",marginBottom:16}}>
         {ps.isAgriLogixTenant ? (
           eligibility.years.length<=1
-            ? `Automatically computed from this field's history — imported via APH or entered on the History & Plan tab. Only ${eligibility.years.length===0?"no years":`1 year (${eligibility.years[0]})`} on file so far, so every crop shows as eligible until there's at least 2 years to narrow it down from.`
+            ? `Automatically computed from this field's history — imported via APH or entered above. Only ${eligibility.years.length===0?"no years":`1 year (${eligibility.years[0]})`} on file so far, so every crop shows as eligible until there's at least 2 years to narrow it down from.`
             : `Automatically computed from ${eligibility.years.length} years of recorded history on this field (${eligibility.years.join(", ")}). A crop outside this list still works in the picker above — it'll just show a ⚠️ warning instead of being blocked.`
         ) : "Toggle crops with APH history on this field. Unchecked crops show red and cannot be planted."}
       </p>
@@ -435,7 +445,6 @@ export function FieldDetail({field,plannedNextCrop=null,onPlanNextYear,onUpdateI
       </div>)}
 
     </div>)}
-    {tab==="history"&&(<FieldHistoryTab field={field} plannedNextCrop={plannedNextCrop} onPlanNextYear={onPlanNextYear} activeYear={activeYear||"2026"} allFields={allFields} years={years} createYear={createYear} switchYear={switchYear} onUpdate={onUpdate} tenantId={tenantId} manualHistory={fieldHistory[field.common]||{}} fieldRestrictions={fieldRestrictions} onSaveHistory={hist=>onSaveFieldHistory&&onSaveFieldHistory(field.common,hist)}/>)}
-    {tab==="trends"&&(<FieldTrendsTab field={field} years={years} activeYear={activeYear||"2026"} fieldHistory={fieldHistory} perms={perms}/>)}
+    {tab==="summary"&&(<div style={{marginTop:28}}><div style={SECTION}>Trends</div><FieldTrendsTab field={field} years={years} activeYear={activeYear||"2026"} fieldHistory={fieldHistory} perms={perms}/></div>)}
   </div>);
 }

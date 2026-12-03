@@ -14,7 +14,7 @@ import { ImportWorkbookModal } from "./components/modals/ImportWorkbookModal.jsx
 import { ManageCropsModal } from "./components/modals/ManageCropsModal.jsx";
 import { NewYearModal } from "./components/modals/NewYearModal.jsx";
 import { RotationRulesEditor } from "./components/modals/RotationRulesEditor.jsx";
-import { FarmExpensesView } from "./components/views/FarmExpensesView.jsx";
+import { BudgetView } from "./components/views/BudgetView.jsx";
 import { FarmHarvestView } from "./components/views/FarmHarvestView.jsx";
 import { FieldsTable } from "./components/views/FieldsTable.jsx";
 import { HistoryView } from "./components/views/HistoryView.jsx";
@@ -452,24 +452,32 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
   // reads the way a grower actually tracks spend ("I spent $12k on seed here"),
   // not a rate they'd have to back-calculate.
   const updateActualExpense=useCallback((id,k,v)=>setFields(p=>{pushUndo(p);return p.map(f=>f.id===id?{...f,actualExpenses:{...(f.actualExpenses||{}),[k]:v===""?undefined:+v}}:f);}),[pushUndo]);
-  // Replaces the whole actualExpenses map at once — used by the "enter one
-  // total, split it across categories" quick-entry tool in the Expenses tab,
-  // so growers don't have to hand-type 18 category amounts to get a real
-  // actual-vs-projected picture.
-  // Farm-wide actual-expense entry (FarmExpensesView's "Actual" mode) — same
-  // mechanism as applying a projected budget total (top Expenses screen):
-  // enter one total $ for the whole entity, divide by that entity's acres to
-  // get a $/ac rate, then scale that rate back out to real $ per field by
-  // that field's own acres. Writes to actualExpenses (real $) instead of
-  // expenseOverrides (a projected rate).
-  const applyActualExpenses=useCallback((entity,rates)=>{
+  // Budget page: ids = Set of field ids, rates = {category: $/ac}.
+  // Budget sets each field's $/ac; actual sets each field's real $ (rate × acres).
+  const applyBudgetRates=useCallback((ids,rates)=>{
+    setFields(p=>{
+      pushUndo(p);
+      return p.map(f=>ids.has(f.id)?{...f,expenseOverrides:{...(f.expenseOverrides||{}),...rates}}:f);
+    });
+  },[pushUndo]);
+  const applyActualRates=useCallback((ids,rates)=>{
     setFields(p=>{
       pushUndo(p);
       return p.map(f=>{
-        if(f.entity!==entity) return f;
+        if(!ids.has(f.id)) return f;
         const upd={...(f.actualExpenses||{})};
         Object.entries(rates).forEach(([k,rate])=>{ upd[k]=Math.round(rate*f.acres*100)/100; });
         return{...f,actualExpenses:upd};
+      });
+    });
+  },[pushUndo]);
+  const useDefaultCost=useCallback((ids,key)=>{
+    setFields(p=>{
+      pushUndo(p);
+      return p.map(f=>{
+        if(!ids.has(f.id)||f.expenseOverrides?.[key]===undefined) return f;
+        const ov={...f.expenseOverrides}; delete ov[key];
+        return{...f,expenseOverrides:ov};
       });
     });
   },[pushUndo]);
@@ -706,7 +714,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
                 return(<div key={f.id} onClick={()=>selectField(f)} style={{display:"flex",alignItems:"center",gap:5,padding:"5px 10px 5px 18px",cursor:"pointer",fontSize:11,background:act?"#d4ecc0":"transparent",color:act?"#1a7010":"#527a38",borderLeft:`2px solid ${act?"#3a9020":"transparent"}`}}>
                   <span style={{width:6,height:6,borderRadius:"50%",background:inelig?"#c02020":"#3a9020",flexShrink:0}}/>
                   <span style={{flex:1,lineHeight:1.3,wordBreak:"break-word"}}>{f.common}{f.fieldNum&&String(f.fieldNum).trim()?<span style={{fontSize:9,color:"#7a9a60",marginLeft:4}}>#{f.fieldNum}</span>:null}</span>
-                  {hasOv&&<span title="This field has custom expense overrides — see Expenses tab to review or reset" style={{color:"#8a6010",fontSize:9}}>★</span>}
+                  {hasOv&&<span title="This field has custom expense overrides — see the field's Costs tab to review or reset" style={{color:"#8a6010",fontSize:9}}>★</span>}
                   <span style={{fontSize:9,color:"#7a9260",flexShrink:0}}>{f.acres.toFixed(0)}ac</span>
                 </div>);
               })}
@@ -728,7 +736,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
         {addMode?(<AddFieldForm onSave={addField} onCancel={()=>{setAddMode(false);setMainView("table");}}/>)
           :mainView==="overview"?(<OverviewView fields={fields} totals={totals} contractedTotals={contractedTotals} perms={perms} activeYear={activeYear} onGo={goTo} onAddField={()=>{setAddMode(true);setMainView("add");setSelectedField(null);}}/>)
           :mainView==="history"&&showHistory?(<HistoryView fields={filtered} allFields={fields} onSelectField={id=>{selectField(id);}} aphData={aphData} fieldHistory={fieldHistory} onDeleteAphCrop={deleteAphCrop} tenantId={tenantId} />)
-          :mainView==="expenses"&&perms.canViewCosts?(<FarmExpensesView fields={fields} activeYear={activeYear} onApplyExpenses={(entity,rates)=>{pushUndo(fields);setFields(p=>p.map(f=>f.entity===entity?{...f,expenseOverrides:{...(f.expenseOverrides||{}),...rates}}:f));}} onApplyActualExpenses={applyActualExpenses} />)
+          :mainView==="expenses"&&perms.canViewCosts?(<BudgetView fields={fields} activeYear={activeYear} fieldHistory={fieldHistory} onApplyBudget={applyBudgetRates} onApplyActual={applyActualRates} onUseDefaults={useDefaultCost} onEditDefaults={tenantId?()=>setShowRatesEditor(true):null} />)
           :mainView==="harvest"&&perms.canViewCosts?(<FarmHarvestView fields={fields} activeYear={activeYear} fieldHistory={fieldHistory} onApplyHarvest={applyHarvest} />)
           :mainView==="rotationPlan"?(<CropPlanGrid fields={fields} nextFields={nextFields} nextYearExists={hasNextYear} fieldHistory={fieldHistory} activeYear={activeYear} fieldRestrictions={fieldRestrictions} soilTests={soilTests} tenantId={tenantId} onPlan={planNextYear} onOpenField={selectField} onOpenYear={()=>{switchYear(nextYr);setMainView("rotationPlan");}} perms={perms} />)
           :mainView==="detail"&&selectedField?(<FieldDetail field={selectedField} plannedNextCrop={hasNextYear?(findSameField(nextFields||[],selectedField)?.crop||""):null} onPlanNextYear={planNextYear} onUpdateIncome={updateIncome} onUpdateExpense={updateExpense} onResetExpense={resetExpense} onUpdateActualExpense={updateActualExpense} onSaveActualBushels={saveActualBushels} onUpdate={updateField} onDelete={deleteField} activeYear={activeYear} allFields={fields} years={years} createYear={createYear} switchYear={switchYear} fieldRestrictions={fieldRestrictions} tenantId={tenantId} token={token} fieldHistory={fieldHistory} flSeedLogs={flSeedLogs} perms={perms} onSaveFieldHistory={(common,hist)=>{

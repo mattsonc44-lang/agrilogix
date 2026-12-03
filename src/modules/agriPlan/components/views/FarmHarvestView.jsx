@@ -109,7 +109,7 @@ export function FarmHarvestView({ fields, activeYear, fieldHistory, onApplyHarve
           </tbody>
         </table>
         <div style={{fontSize:10,color:"#8a9a70",marginTop:10,fontStyle:"italic"}}>
-          Clicking "Apply" overwrites each {activeCrop} field's recorded bushels for {activeYear} with its acre-weighted share of the total entered above. Individual fields can still be corrected one at a time from their own Income tab.
+          Clicking "Apply" overwrites each {activeCrop} field's recorded bushels for {activeYear} with its acre-weighted share of the total entered above. Individual fields can still be corrected one at a time from their own Summary tab.
         </div>
       </>)}
     </div>
