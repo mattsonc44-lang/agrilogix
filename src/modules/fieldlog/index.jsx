@@ -68,6 +68,7 @@ const[loading,setLoading]=useState(true);
 const[sync,setSync] =useState("idle");
 const[activeField,setAF] =useState(null);
 const[reportFieldId,setRFId] =useState(null); const[showAdd,setShowAdd] =useState(false);
+const[addPrefill,setAddPrefill]=useState(null); // from Home's 🎤 Speak an activity
 const[showImport,setShowImport]=useState(false);
 const[showPending,setShowPending]=useState(false);
 const skipSSE=useRef(false);
@@ -126,7 +127,7 @@ useEffect(()=>{
 if(loading||quickActionDone.current) return;
 if(initialAction?.type==="addActivity"&&initialAction.fieldId){
 const f=fields.find(ff=>ff.id===initialAction.fieldId);
-if(f){ setAF(f); setView("fieldDetail"); setShowAdd(true); }
+if(f){ setAF(f); setView("fieldDetail"); setAddPrefill(initialAction.prefill||null); setShowAdd(true); }
 quickActionDone.current=true;
 }
 },[loading,fields,initialAction]);
@@ -594,7 +595,8 @@ onAddProduct={(cat,item)=>{
 const {_id,...clean}=item;
 saveProducts({...products,[cat]:[...(products[cat]||[]),{id:genId(),...clean}]});
 }}
-onClose={()=>setShowAdd(false)}
+prefill={addPrefill}
+onClose={()=>{setShowAdd(false);setAddPrefill(null);}}
 onSave={addActivity}
 perms={perms}
 />}

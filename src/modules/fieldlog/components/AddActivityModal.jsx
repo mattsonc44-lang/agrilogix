@@ -10,11 +10,11 @@ import { ACTIVITY_META, BUILTIN_CHEM_DATA, CHEMICALS, CROP_ROTATION_RULES, getCr
 import { S, T, mkBtn } from "../theme.js";
 import { genId, nowLocal, useVoiceInput } from "../utils.js";
 
-export function AddActivityModal({field,onClose,onSave,initial,products={},onAddChemical,onAddProduct,fieldActivities=[],tenantId="",token="",cropList=null,perms}){
-const[type,setType]=useState(initial?.type||"");
-const[date,setDate]=useState(initial?.date||nowLocal());
+export function AddActivityModal({field,onClose,onSave,initial,prefill=null,products={},onAddChemical,onAddProduct,fieldActivities=[],tenantId="",token="",cropList=null,perms}){
+const[type,setType]=useState(initial?.type||prefill?.type||"");
+const[date,setDate]=useState(initial?.date||prefill?.date||nowLocal());
 const[data,setData]=useState(initial?.data||{});
-const[notes,setNotes]=useState(initial?.notes||"");
+const[notes,setNotes]=useState(initial?.notes||prefill?.notes||"");
 const[err,setErr]=useState("");
 const[aiParsing,setAIParsing]=useState(false);
 const[weatherLoading,setWeatherLoading]=useState(false);
@@ -264,6 +264,9 @@ setData(prev=>({...prev,...Object.fromEntries(Object.entries(parsedData).filter(
 } catch(e){ /* keep notes as-is on error */ }
 setAIParsing(false);
 };
+// Arrived from Home's 🎤 Speak an activity: fill the form's details
+// (products, rates, crop…) from what was said, once, on open.
+useEffect(()=>{ if(prefill?.notes&&prefill?.type&&!initial) aiSmartFill(); },[]);
 const save=()=>{
 if(!type){setErr("Please select an activity type.");return;}
 onSave(isEdit
