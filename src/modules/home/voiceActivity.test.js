@@ -9,7 +9,28 @@ const fields = [
 ];
 const now = new Date("2026-06-10T14:30:00");
 
+const farm = [
+  { id: "m4", name: "Mike Field 4" },
+  { id: "m1", name: "Mike Field 1" },
+  { id: "g1", name: "Grandma's Field 1" },
+  { id: "g2", name: "Grandmas 2" },
+  { id: "h", name: "Home" },
+];
+
 describe("voice activity parsing", () => {
+  it("matches names said in any order, with apostrophes and spoken numbers", () => {
+    expect(matchField("field 1 grandmas", farm).id).toBe("g1");
+    expect(matchField("sprayed grandma's field one", farm).id).toBe("g1");
+    expect(matchField("grandmas two", farm).id).toBe("g2");
+    expect(matchField("mike field four", farm).id).toBe("m4");
+    expect(matchField("field 1", farm)).toBe(null); // ambiguous number alone
+  });
+
+  it("prefers the farmer's words over a wrong AI pick", () => {
+    const r = parseAiReply('{"field":"Mike Field 4","type":"spraying","date":"","notes":"x"}', "sprayed field 1 grandmas", farm, now);
+    expect(r.fieldId).toBe("g1");
+  });
+
   it("matches the longest field name said", () => {
     expect(matchField("sprayed north flat east today", fields).id).toBe("f2");
     expect(matchField("sprayed north flat today", fields).id).toBe("f1");
