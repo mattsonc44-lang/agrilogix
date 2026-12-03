@@ -13,7 +13,7 @@ import { computeEligibleCrops, getPlantbackWarnings, getRotationRules, resolveFi
 import { decOnly, f$, f2 } from "../../utils.js";
 
 // ── Field Detail ─────────────────────────────────────────────────────────────
-export function FieldDetail({field,onUpdateIncome,onUpdateExpense,onResetExpense,onUpdateActualExpense,onSaveActualBushels,onUpdate,onDelete,activeYear,allFields,years,createYear,switchYear,fieldRestrictions={},tenantId,token,fieldHistory={},flSeedLogs={},onSaveFieldHistory,perms}){
+export function FieldDetail({field,plannedNextCrop=null,onPlanNextYear,onUpdateIncome,onUpdateExpense,onResetExpense,onUpdateActualExpense,onSaveActualBushels,onUpdate,onDelete,activeYear,allFields,years,createYear,switchYear,fieldRestrictions={},tenantId,token,fieldHistory={},flSeedLogs={},onSaveFieldHistory,perms}){
   // Operators/managers without the right flag never see raw dollar figures —
   // same PERMS model AgriScale already enforces, see core/permissions.js.
   const p=perms||PERMS.owner;
@@ -435,7 +435,7 @@ export function FieldDetail({field,onUpdateIncome,onUpdateExpense,onResetExpense
       </div>)}
 
     </div>)}
-    {tab==="history"&&(<FieldHistoryTab field={field} activeYear={activeYear||"2026"} allFields={allFields} years={years} createYear={createYear} switchYear={switchYear} onUpdate={onUpdate} tenantId={tenantId} manualHistory={fieldHistory[field.common]||{}} fieldRestrictions={fieldRestrictions} onSaveHistory={hist=>onSaveFieldHistory&&onSaveFieldHistory(field.common,hist)}/>)}
+    {tab==="history"&&(<FieldHistoryTab field={field} plannedNextCrop={plannedNextCrop} onPlanNextYear={onPlanNextYear} activeYear={activeYear||"2026"} allFields={allFields} years={years} createYear={createYear} switchYear={switchYear} onUpdate={onUpdate} tenantId={tenantId} manualHistory={fieldHistory[field.common]||{}} fieldRestrictions={fieldRestrictions} onSaveHistory={hist=>onSaveFieldHistory&&onSaveFieldHistory(field.common,hist)}/>)}
     {tab==="trends"&&(<FieldTrendsTab field={field} years={years} activeYear={activeYear||"2026"} fieldHistory={fieldHistory} perms={perms}/>)}
   </div>);
 }

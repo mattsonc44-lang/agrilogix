@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import { initAgriPlan, fbSaveFields, fbLoadYears, fbLoadHistRevenue, fbWatchFields, fbWatchFieldHistory, fbWatchContracts, fbLoadRotationRules } from "./firebase.js";
+import { initAgriPlan, fbLoadFields, fbSaveFields, fbLoadYears, fbLoadHistRevenue, fbWatchFields, fbWatchFieldHistory, fbWatchContracts, fbLoadRotationRules } from "./firebase.js";
 import { getPerms } from "../../core/permissions.js";
 import { FIREBASE_URL } from "../../core/config.js";
 import { calc, calcActual } from "./calc.js";
@@ -18,7 +18,8 @@ import { FarmExpensesView } from "./components/views/FarmExpensesView.jsx";
 import { FarmHarvestView } from "./components/views/FarmHarvestView.jsx";
 import { FieldsTable } from "./components/views/FieldsTable.jsx";
 import { HistoryView } from "./components/views/HistoryView.jsx";
-import { RotationPlanView } from "./components/views/RotationPlanView.jsx";
+import { CropPlanGrid } from "./components/views/CropPlanGrid.jsx";
+import { applyPlanToYear, copyFieldForYear, findSameField } from "./planYear.js";
 import { ALL_CROPS, DATA_VERSION } from "./constants.js";
 import { CROP_EXP_DEFAULTS, DEFAULT_RATES, isFlatAcreTenant, usesFlatAcreData } from "./farmData/flatAcre.js";
 import { ps } from "./planState.js";
@@ -26,6 +27,8 @@ import { exportCSV, openPrint } from "./print.js";
 import { isFieldCropFlagged, setRotationConfig } from "./rotation.js";
 import { clearTenantQueue, loadFields, loadTenantFieldsCache, loadTenantQueue, loadYears, lsKey, saveFields, saveHistRevCache, saveTenantFieldsCache, saveYears } from "./storage.js";
 import { apBase, flBase } from "./utils.js";
+
+const findPlan=(plan,f)=>plan.find(e=>findSameField([f],e));
 
 export default function AgriPlanModule({ tenantId, token, userProfile, persist, farmId, farmName } = {}){
   // Configure Firebase and localStorage mode for this tenant
@@ -319,7 +322,7 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
   const createYear=useCallback((newYr,mode,copyFromYr)=>{
     const src=mode==="copy"?(tenantId?[...fields]:loadFields(copyFromYr)):[];
     // Always blank the crop when creating a new year — user selects crops fresh
-    const newFields=src.map(f=>({...f,id:`f${Date.now()}${Math.floor(Math.random()*9999)}`,crop:"",expenseOverrides:{}}));
+    const newFields=src.map((f,i)=>copyFieldForYear(f,"",i));
     saveFields(newYr,newFields);
     const updatedYears=[...years,newYr].sort();
     saveYears(updatedYears);
@@ -332,37 +335,48 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
     setMainView("table");
   },[years,activeYear,fields]);
 
-  // Bulk version of FieldHistoryTab's single-field handlePlant — applies a
-  // crop plan to several fields for next year in one pass instead of one
-  // read-modify-write cycle per field (which would race against itself if
-  // called in a loop). Field identity is common+fieldNum, not id — createYear
-  // regenerates every field's id when it copies a year forward, so id can't
-  // be used to match across years the way it can within one year.
-  const applyRotationPlan=useCallback((planByField)=>{
-    if(!planByField||planByField.length===0) return;
-    const ny=String(+activeYear+1);
-    const doApply=()=>{
-      try{
-        const raw=localStorage.getItem('agriplan_fields_'+ny);
-        if(!raw) return;
-        const savedFields=JSON.parse(raw);
-        const updated=savedFields.map(f=>{
-          const p=planByField.find(x=>x.common===f.common&&x.fieldNum===f.fieldNum)
-            || planByField.find(x=>x.common===f.common&&Math.abs(x.acres-f.acres)<1);
-          return p?{...f,crop:p.crop}:f;
-        });
-        localStorage.setItem('agriplan_fields_'+ny,JSON.stringify(updated));
-        fbSaveFields(ny,updated).catch(()=>{});
-      }catch(e){ console.warn('applyRotationPlan error:',e); }
-      switchYear(ny);
-    };
-    if(!years.includes(ny)){
-      createYear(ny,'copy',activeYear);
-      setTimeout(doApply,600);
+  // ── Next year's plan ────────────────────────────────────────────────────
+  // Crop Plan and the field page edit next year's crops without switching
+  // years. Next year's fields are loaded here (offline queue first, then the
+  // database, then this device's cache) and saved through saveFields, the
+  // same path as the active year.
+  const nextYr=String(+activeYear+1);
+  const hasNextYear=years.includes(nextYr);
+  const[nextFields,setNextFields]=useState(null);
+  useEffect(()=>{
+    setNextFields(null);
+    if(!hasNextYear) return;
+    let dead=false;
+    (async()=>{
+      let nf=null;
+      if(tenantId){
+        nf=loadTenantQueue(tenantId,nextYr)?.fields||null;
+        if(!nf) nf=await fbLoadFields(nextYr).catch(()=>null);
+        if(!nf) nf=loadTenantFieldsCache(tenantId,nextYr);
+      } else nf=loadFields(nextYr);
+      if(!dead) setNextFields(nf||[]);
+    })();
+    return()=>{dead=true;};
+  },[hasNextYear,nextYr,tenantId]);
+
+  // plan: [{common, fieldNum, acres, crop}]. Creates next year (copied from
+  // this one) the first time; after that only the planned crops change.
+  const planNextYear=useCallback((plan)=>{
+    if(!plan||plan.length===0) return;
+    if(hasNextYear){
+      if(!nextFields){ alert(`The ${nextYr} plan is still loading — try again in a moment.`); return; }
+      const updated=applyPlanToYear(nextFields,plan,fields);
+      setNextFields(updated);
+      saveFields(nextYr,updated,(st)=>setSaveStatus(st));
     }else{
-      doApply();
+      const newFields=fields.map((f,i)=>copyFieldForYear(f,findPlan(plan,f)?.crop||"",i));
+      setNextFields(newFields);
+      saveFields(nextYr,newFields,(st)=>setSaveStatus(st));
+      const updatedYears=[...years,nextYr].sort();
+      saveYears(updatedYears);
+      setYears(updatedYears);
     }
-  },[activeYear,years,switchYear,createYear]);
+  },[hasNextYear,nextFields,nextYr,fields,years]);
 
   const deleteYear=useCallback((yr)=>{
     if(years.length<=1){alert("Cannot delete the only year.");return;}
@@ -709,15 +723,15 @@ export default function AgriPlanModule({ tenantId, token, userProfile, persist, 
       {/* Main content */}
       <div style={{flex:1,overflowY:"auto",padding:20,background:"#f1f5eb",position:"relative"}}>
         <div aria-hidden="true" style={{position:"absolute",right:"-70px",bottom:"-70px",width:"320px",height:"320px",backgroundImage:"url(/icons/icon-512.png)",backgroundSize:"contain",backgroundRepeat:"no-repeat",opacity:0.045,pointerEvents:"none"}}/>
-        {section==="plan"&&!addMode&&<SubTabs value={mainView} onChange={goTo} tabs={[["rotationPlan","🌱 Next year's plan"],showHistory&&["history","📅 Crop history"]]}/>}
+        {section==="plan"&&!addMode&&<SubTabs value={mainView} onChange={goTo} tabs={[["rotationPlan",`🌱 ${nextYr} plan`],showHistory&&["history","📅 Crop history"]]}/>}
         {section==="budget"&&!addMode&&<SubTabs value={mainView} onChange={goTo} tabs={[["expenses","💰 Costs"],["harvest","🌾 Harvest"]]}/>}
         {addMode?(<AddFieldForm onSave={addField} onCancel={()=>{setAddMode(false);setMainView("table");}}/>)
           :mainView==="overview"?(<OverviewView fields={fields} totals={totals} contractedTotals={contractedTotals} perms={perms} activeYear={activeYear} onGo={goTo} onAddField={()=>{setAddMode(true);setMainView("add");setSelectedField(null);}}/>)
           :mainView==="history"&&showHistory?(<HistoryView fields={filtered} allFields={fields} onSelectField={id=>{selectField(id);}} aphData={aphData} fieldHistory={fieldHistory} onDeleteAphCrop={deleteAphCrop} tenantId={tenantId} />)
           :mainView==="expenses"&&perms.canViewCosts?(<FarmExpensesView fields={fields} activeYear={activeYear} onApplyExpenses={(entity,rates)=>{pushUndo(fields);setFields(p=>p.map(f=>f.entity===entity?{...f,expenseOverrides:{...(f.expenseOverrides||{}),...rates}}:f));}} onApplyActualExpenses={applyActualExpenses} />)
           :mainView==="harvest"&&perms.canViewCosts?(<FarmHarvestView fields={fields} activeYear={activeYear} fieldHistory={fieldHistory} onApplyHarvest={applyHarvest} />)
-          :mainView==="rotationPlan"?(<RotationPlanView fields={fields} fieldHistory={fieldHistory} activeYear={activeYear} fieldRestrictions={fieldRestrictions} soilTests={soilTests} tenantId={tenantId} onApplyPlan={applyRotationPlan} perms={perms} />)
-          :mainView==="detail"&&selectedField?(<FieldDetail field={selectedField} onUpdateIncome={updateIncome} onUpdateExpense={updateExpense} onResetExpense={resetExpense} onUpdateActualExpense={updateActualExpense} onSaveActualBushels={saveActualBushels} onUpdate={updateField} onDelete={deleteField} activeYear={activeYear} allFields={fields} years={years} createYear={createYear} switchYear={switchYear} fieldRestrictions={fieldRestrictions} tenantId={tenantId} token={token} fieldHistory={fieldHistory} flSeedLogs={flSeedLogs} perms={perms} onSaveFieldHistory={(common,hist)=>{
+          :mainView==="rotationPlan"?(<CropPlanGrid fields={fields} nextFields={nextFields} nextYearExists={hasNextYear} fieldHistory={fieldHistory} activeYear={activeYear} fieldRestrictions={fieldRestrictions} soilTests={soilTests} tenantId={tenantId} onPlan={planNextYear} onOpenField={selectField} onOpenYear={()=>{switchYear(nextYr);setMainView("rotationPlan");}} perms={perms} />)
+          :mainView==="detail"&&selectedField?(<FieldDetail field={selectedField} plannedNextCrop={hasNextYear?(findSameField(nextFields||[],selectedField)?.crop||""):null} onPlanNextYear={planNextYear} onUpdateIncome={updateIncome} onUpdateExpense={updateExpense} onResetExpense={resetExpense} onUpdateActualExpense={updateActualExpense} onSaveActualBushels={saveActualBushels} onUpdate={updateField} onDelete={deleteField} activeYear={activeYear} allFields={fields} years={years} createYear={createYear} switchYear={switchYear} fieldRestrictions={fieldRestrictions} tenantId={tenantId} token={token} fieldHistory={fieldHistory} flSeedLogs={flSeedLogs} perms={perms} onSaveFieldHistory={(common,hist)=>{
             const updated={...fieldHistory,[common]:hist};
             setFieldHistory(updated);
             if(tenantId&&token) fetch(`${FIREBASE_URL}/${apBase(tenantId,farmId)}/fieldHistory.json?auth=${token}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(updated)}).catch(()=>{});

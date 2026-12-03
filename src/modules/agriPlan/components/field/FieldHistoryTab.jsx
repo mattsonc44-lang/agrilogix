@@ -9,7 +9,7 @@ import { getCropSuggestions, resolveFieldHistoryEntry } from "../../rotation.js"
 import { loadHistRevenue, saveHistRevenue } from "../../storage.js";
 import { cropColor, f$, f2, getRevKey } from "../../utils.js";
 
-export function FieldHistoryTab({ field, activeYear, allFields, years, createYear, switchYear, onUpdate, tenantId, manualHistory={}, onSaveHistory, fieldRestrictions={} }) {
+export function FieldHistoryTab({ field, plannedNextCrop=null, onPlanNextYear, activeYear, allFields, years, createYear, switchYear, onUpdate, tenantId, manualHistory={}, onSaveHistory, fieldRestrictions={} }) {
   // Prefer this field's OWN history — whatever the grower actually entered for it
   // via this History tab (manualHistory, keyed by year -> {crop,yield,acres}) —
   // over the legacy HISTORY_DATA seed table. That table is old demo/import data
@@ -174,6 +174,9 @@ export function FieldHistoryTab({ field, activeYear, allFields, years, createYea
   const hasCropData = histEntry && Object.keys(histEntry.history).length > 0;
 
   const handlePlant = (crop) => {
+    // Inside AgriPlan this saves straight to next year's plan (same as the
+    // Crop Plan grid) without switching years.
+    if (onPlanNextYear) { onPlanNextYear([{ common: field.common, fieldNum: field.fieldNum, acres: field.acres, crop }]); return; }
     const ny = nextYear;
     const yearExists = years && years.includes(ny);
 
@@ -399,10 +402,12 @@ export function FieldHistoryTab({ field, activeYear, allFields, years, createYea
                   <span style={{background:cropColor(s.crop),color:"#fff",padding:"4px 12px",borderRadius:4,fontSize:13,fontWeight:700,flexShrink:0}}>{s.crop}</span>
                   <span style={{fontSize:11,color:"#8a9a70",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.lastUsed?`Last: ${s.lastUsed}`:"No prior history"}</span>
                 </div>
-                <button onClick={()=>handlePlant(s.crop)}
+                {plannedNextCrop===s.crop
+                  ? <span style={{background:"#e4f4d8",border:"1px solid #8ac870",borderRadius:5,padding:"5px 12px",fontSize:11,fontWeight:700,color:"#2a6a18",whiteSpace:"nowrap",flexShrink:0}}>✓ Planned for {nextYear}</span>
+                  : <button onClick={()=>handlePlant(s.crop)}
                   style={{background:"#2a7a18",border:"none",borderRadius:5,padding:"5px 12px",fontSize:11,fontWeight:700,color:"#fff",cursor:"pointer",whiteSpace:"nowrap",flexShrink:0}}>
                   ✓ Plant {nextYear}
-                </button>
+                </button>}
               </div>
               {p && (<>
                 {/* Guarantee row */}
