@@ -3,7 +3,8 @@ import { COMMON_CHEMICALS_DB } from "../chemicalsDb.js";
 import { ChemicalPickerModal } from "./ChemicalPickerModal.jsx";
 import { CHEMICALS, CHEM_TYPES, getCropList } from "../constants.js";
 import { S, T, mkBtn } from "../theme.js";
-import { genId } from "../utils.js";
+import { genId, useVoiceInput } from "../utils.js";
+import { parseSpokenTankMix } from "../voiceTankMix.js";
 
 export function ProductsModal({ products, onSave, onClose, token }) {
 const [tab, setTab] = useState("seeds");
@@ -16,6 +17,27 @@ inoculants: (products?.inoculants || []).map(x=>({...x})),
 tankMixPresets: (products?.tankMixPresets || []).map(x=>({...x, chemicals:(x.chemicals||[]).map(c=>({...c}))})),
 });
 
+// 🎤 Speak a tank mix → a new preset (reviewed here, saved with Save Products)
+const voice = useVoiceInput();
+const canListen = typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+const [speakMix, setSpeakMix] = useState(null); // null | {text, busy, msg}
+const [mixAdded, setMixAdded] = useState("");
+const createSpokenMix = async () => {
+voice.stop();
+const text = (speakMix?.text||"").trim();
+if(!text) return;
+setSpeakMix(m=>({...m,busy:true,msg:""}));
+// No presets passed: this makes a new mix, it shouldn't copy an old one.
+const r = await parseSpokenTankMix(text, {chemicals:items.chemicals}, token);
+if(!r.tankMix.length){
+setSpeakMix(m=>({...m,busy:false,msg:r.ok?"Didn't catch any products. Try naming each product and its rate.":"Couldn't reach the assistant. Check your connection and try again."}));
+return;
+}
+const name = (typeof r.parsed?.name==="string"&&r.parsed.name.trim()) || r.purpose || "Spoken mix";
+setItems(p=>({...p, tankMixPresets:[...p.tankMixPresets,{id:genId(),name,waterVol:r.waterVol||"",purpose:r.purpose||"",chemicals:r.tankMix.map(c=>({chemicalName:"",...c}))}]}));
+setSpeakMix(null);
+setMixAdded(name);
+};
 // Tank mix preset helpers
 // Plantback restriction helpers
 // ── Label lookup state ──
@@ -436,6 +458,24 @@ No presets yet. Create your first tank mix below.
 </div>
 </div>
 ))}
+{mixAdded&&!speakMix&&<div style={{ fontSize:"12px",color:"#2A5A28",background:"#EEF6EE",border:"1px solid #A8CCA8",borderRadius:"6px",padding:"8px 10px",marginBottom:"8px" }}>✓ Added <strong>{mixAdded}</strong> above. Check it over, then press 💾 Save Products.</div>}
+{speakMix ? (
+<div style={{ background:"#F6F0FC",border:"2px solid #7A3090",borderRadius:"8px",padding:"12px",marginBottom:"10px" }}>
+<div style={{ fontSize:"12px",color:"#7A3090",fontWeight:700,marginBottom:"6px" }}>🎤 Speak a tank mix</div>
+<div style={{ fontSize:"12px",color:T.muted,marginBottom:"8px" }}>Say a name, the water, and each product with its rate, like <i>"Burnoff mix, 10 gallons, Roundup at 0.67 litres and Heat at 20 grams."</i></div>
+{canListen&&<button onClick={()=>voice.toggle(t=>setSpeakMix(m=>({...m,text:t})))} style={{ ...mkBtn("primary", voice.listening?T.danger:"#7A3090"),width:"100%",justifyContent:"center",marginBottom:"8px" }}>{voice.listening?"● Listening… tap to stop":"🎤 Tap to talk"}</button>}
+<textarea style={{...S.input,minHeight:"70px",resize:"vertical"}} value={speakMix.text} onChange={e=>setSpeakMix(m=>({...m,text:e.target.value}))} placeholder={canListen?"What you say shows up here. You can fix it before going on.":"Voice isn't available in this browser. Type the mix instead."}/>
+{speakMix.msg&&<div style={{ fontSize:"12px",color:T.danger,margin:"6px 0" }}>{speakMix.msg}</div>}
+<div style={{ display:"flex",gap:"8px",marginTop:"8px" }}>
+<button onClick={()=>{voice.stop();setSpeakMix(null);}} style={{ ...mkBtn("ghost"),flex:1,justifyContent:"center" }}>Cancel</button>
+<button onClick={createSpokenMix} disabled={speakMix.busy||!speakMix.text.trim()} style={{ ...mkBtn("primary","#7A3090"),flex:2,justifyContent:"center",opacity:speakMix.busy||!speakMix.text.trim()?0.6:1 }}>{speakMix.busy?"Reading the mix…":"Create mix →"}</button>
+</div>
+</div>
+) : (
+<button onClick={()=>{setSpeakMix({text:"",busy:false,msg:""});if(canListen) voice.toggle(t=>setSpeakMix(m=>({...m,text:t})));}} style={{ ...mkBtn("primary","#7A3090"),width:"100%",justifyContent:"center",fontSize:"13px",marginBottom:"8px" }}>
+🎤 Speak a tank mix
+</button>
+)}
 <button onClick={addPreset} style={{ ...mkBtn("ghost"),width:"100%",justifyContent:"center",borderColor:"#C0A0D8",color:"#7A3090",fontSize:"12px" }}>
 + New Preset Tank Mix
 </button>

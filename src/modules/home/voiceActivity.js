@@ -93,7 +93,7 @@ ${list}
 
 Work out which field they mean. Words may come in a different order than the name ("field 1 grandmas" = "Grandma's Field 1"), and any number in the name must match the number they said. Pick the exact name from the list, or "" if none fits, which activity it is (one of: ${TYPE_IDS.join(", ")}), and the date (YYYY-MM-DD; "yesterday" means the day before today; today if not said).
 Return ONLY raw JSON, no markdown: {"field":"","type":"","date":"","notes":""}
-"notes" is the farmer's words tidied into one or two plain sentences, keeping every product, rate, amount and observation.`;
+"notes" is the farmer's words tidied into one or two plain sentences, keeping every product, rate, amount, tank mix name and observation.`;
 }
 
 // Merge the AI's answer with the local guess. Never trusts a field name the
