@@ -70,7 +70,13 @@ state and save logic and passes each tab exactly the values it uses as props.
 
 `agriPlan` is split the same way: `components/views/` (farm-wide screens), `components/field/`
 (the field page and its tabs), `components/modals/`, plus `calc.js` (profit math),
-`rotation.js` (rotation rules and eligibility), `storage.js` (local cache and sync), `print.js`.
+`rotation.js` (rotation rules and eligibility), `planYear.js` (writing next year's plan),
+`storage.js` (local cache and sync), `print.js`.
+
+AgriPlan's screens: **Overview** (`OverviewView`), **Fields** (`FieldsTable` → `FieldDetail`
+with Summary / Crops / Costs tabs), **Crop Plan** (`CropPlanGrid`, plus `HistoryView`) and
+**Budget** (`BudgetView`, plus `FarmHarvestView`). Settings and imports are in the ⚙ menu
+(`components/Menu.jsx`), CSV/print in the ⋯ menu.
 Values the main component refreshes on every render (the farm's rates, crop list, APH data…)
 live on the shared `ps` object in `planState.js`.
 
