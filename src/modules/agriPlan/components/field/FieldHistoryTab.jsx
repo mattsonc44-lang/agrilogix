@@ -9,7 +9,7 @@ import { getCropSuggestions, resolveFieldHistoryEntry } from "../../rotation.js"
 import { loadHistRevenue, saveHistRevenue } from "../../storage.js";
 import { cropColor, f$, f2, getRevKey } from "../../utils.js";
 
-export function FieldHistoryTab({ field, activeYear, allFields, years, createYear, switchYear, onUpdate, tenantId, manualHistory={}, onSaveHistory, fieldRestrictions={} }) {
+export function FieldHistoryTab({ field, plannedNextCrop=null, onPlanNextYear, activeYear, allFields, years, createYear, switchYear, onUpdate, tenantId, manualHistory={}, onSaveHistory, fieldRestrictions={} }) {
   // Prefer this field's OWN history — whatever the grower actually entered for it
   // via this History tab (manualHistory, keyed by year -> {crop,yield,acres}) —
   // over the legacy HISTORY_DATA seed table. That table is old demo/import data
@@ -19,7 +19,14 @@ export function FieldHistoryTab({ field, activeYear, allFields, years, createYea
   // CropSelect header picker, so both read the exact same history).
   const histEntry = useMemo(() => resolveFieldHistoryEntry(field, manualHistory, tenantId), [field.common, field.fieldNum, field.legal, manualHistory, tenantId]);
 
-  const suggestions = useMemo(() => getCropSuggestions(histEntry, activeYear, fieldRestrictions, field.common), [histEntry, activeYear, fieldRestrictions, field.common]);
+  // This year's crop counts toward next year's rotation even if it was never
+  // typed into the history list (same as the Crop Plan grid).
+  const suggestEntry = useMemo(() => {
+    const history = { ...(histEntry?.history || {}) };
+    if (field.crop && !history[activeYear]) history[activeYear] = field.crop;
+    return Object.keys(history).length ? { ...(histEntry || {}), common: field.common, history } : null;
+  }, [histEntry, field.crop, field.common, activeYear]);
+  const suggestions = useMemo(() => getCropSuggestions(suggestEntry, activeYear, fieldRestrictions, field.common), [suggestEntry, activeYear, fieldRestrictions, field.common]);
   const HIST_YEARS_ALL = ["2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025","2026"];
 
   // ── Manual history state ──────────────────────────────────────────────────
@@ -174,6 +181,9 @@ export function FieldHistoryTab({ field, activeYear, allFields, years, createYea
   const hasCropData = histEntry && Object.keys(histEntry.history).length > 0;
 
   const handlePlant = (crop) => {
+    // Inside AgriPlan this saves straight to next year's plan (same as the
+    // Crop Plan grid) without switching years.
+    if (onPlanNextYear) { onPlanNextYear([{ common: field.common, fieldNum: field.fieldNum, acres: field.acres, crop }]); return; }
     const ny = nextYear;
     const yearExists = years && years.includes(ny);
 
@@ -288,7 +298,7 @@ export function FieldHistoryTab({ field, activeYear, allFields, years, createYea
 
           {!hasCropData && (
             <div style={{padding:"16px",background:"#f8fbf5",border:"1px solid #ccdda0",borderRadius:6,color:"#7a9260",fontSize:12}}>
-              No crop history found for this field in the workbook data.
+              No crop or revenue history for this field yet — add past years above.
             </div>
           )}
 
@@ -399,10 +409,12 @@ export function FieldHistoryTab({ field, activeYear, allFields, years, createYea
                   <span style={{background:cropColor(s.crop),color:"#fff",padding:"4px 12px",borderRadius:4,fontSize:13,fontWeight:700,flexShrink:0}}>{s.crop}</span>
                   <span style={{fontSize:11,color:"#8a9a70",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.lastUsed?`Last: ${s.lastUsed}`:"No prior history"}</span>
                 </div>
-                <button onClick={()=>handlePlant(s.crop)}
+                {plannedNextCrop===s.crop
+                  ? <span style={{background:"#e4f4d8",border:"1px solid #8ac870",borderRadius:5,padding:"5px 12px",fontSize:11,fontWeight:700,color:"#2a6a18",whiteSpace:"nowrap",flexShrink:0}}>✓ Planned for {nextYear}</span>
+                  : <button onClick={()=>handlePlant(s.crop)}
                   style={{background:"#2a7a18",border:"none",borderRadius:5,padding:"5px 12px",fontSize:11,fontWeight:700,color:"#fff",cursor:"pointer",whiteSpace:"nowrap",flexShrink:0}}>
                   ✓ Plant {nextYear}
-                </button>
+                </button>}
               </div>
               {p && (<>
                 {/* Guarantee row */}

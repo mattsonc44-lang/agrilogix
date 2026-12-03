@@ -1,117 +1,204 @@
-import { useState, useEffect } from "react";
-import { cropColor } from "../../utils.js";
+import { useState, useMemo } from "react";
+import { cropColor, f$ } from "../../utils.js";
 
-// ── Farm-wide Harvest Entry ─────────────────────────────────────────────────
-// Mirrors FarmExpensesView's total-÷-acres mechanism, but for actual bushels
-// instead of $ — pick an entity, pick a crop, enter the total bushels
-// actually harvested across every field growing that crop, and it splits
-// proportional to acres and writes into fieldHistory (source:"manual"). For
-// tenants without AgriScale weigh-ticket sync, this is the only way to get
-// real yield numbers into the app at all.
+// ── Harvest: every crop and field at once ──────────────────────────────────
+// Top: one row per crop (acres, projected vs recorded yield, revenue).
+// Click a crop (or use the filters) to narrow the field list below. Bushels
+// can be typed per field, or — with one crop selected — as a total that's
+// split across those fields by acres. Saved into fieldHistory
+// (source:"manual"), the same record AgriScale weigh tickets fill.
 export function FarmHarvestView({ fields, activeYear, fieldHistory, onApplyHarvest }) {
-  const entities = [...new Set(fields.map(f=>f.entity).filter(Boolean))];
-  const [activeEntity, setActiveEntity] = useState(()=>entities[0]||"");
-  const entityFields = fields.filter(f=>f.entity===activeEntity);
-  const crops = [...new Set(entityFields.map(f=>f.crop).filter(Boolean))];
-  const [activeCrop, setActiveCrop] = useState(()=>crops[0]||"");
-  useEffect(()=>{ if(!crops.includes(activeCrop)) setActiveCrop(crops[0]||""); },[activeEntity]);
+  const entities = [...new Set(fields.map(f => f.entity).filter(Boolean))];
+  const [cropFilter, setCropFilter] = useState("all");
+  const [entityFilter, setEntityFilter] = useState("all");
+  const [pending, setPending] = useState({}); // field.common -> bushels (string)
+  const [splitTotal, setSplitTotal] = useState("");
+  const [saved, setSaved] = useState(false);
 
-  const cropFields = entityFields.filter(f=>f.crop===activeCrop);
-  const totalAcres = cropFields.reduce((s,f)=>s+f.acres,0);
-  const [totalBu, setTotalBu] = useState("");
-  const [applied, setApplied] = useState(false);
+  const recorded = f => parseFloat(fieldHistory?.[f.common]?.[activeYear]?.bushels) || 0;
+  const source = f => fieldHistory?.[f.common]?.[activeYear]?.source;
+  const num = v => { const n = parseFloat(String(v).replace(/[,\s]/g, "")); return isFinite(n) ? n : null; };
+  const buOf = f => pending[f.common] !== undefined ? (num(pending[f.common]) ?? 0) : recorded(f);
+  const projBuAc = f => +f.income?.bushelProjection || 0;
+  const price = f => +f.income?.currentPrice || 0;
 
-  const currentTotal = cropFields.reduce((s,f)=>s+(parseFloat(fieldHistory?.[f.common]?.[activeYear]?.bushels)||0),0);
-  const projTotal = cropFields.reduce((s,f)=>s+(f.income?.bushelProjection||0)*f.acres,0);
-  const enteredBu = parseFloat(totalBu)||0;
-  const perAcre = totalAcres>0?enteredBu/totalAcres:0;
+  const inEntity = entityFilter === "all" ? fields : fields.filter(f => f.entity === entityFilter);
+  const crops = useMemo(() => {
+    const m = {};
+    inEntity.forEach(f => { const c = f.crop || "Unplanned"; (m[c] = m[c] || []).push(f); });
+    return Object.entries(m).sort((a, b) => b[1].reduce((s, f) => s + f.acres, 0) - a[1].reduce((s, f) => s + f.acres, 0));
+  }, [inEntity]);
+  const shown = cropFilter === "all" ? inEntity : inEntity.filter(f => (f.crop || "Unplanned") === cropFilter);
 
-  const handleApply = () => {
-    if (!enteredBu || !totalAcres) return;
+  const sum = (list, fn) => list.reduce((s, f) => s + fn(f), 0);
+  const stats = list => {
+    const acres = sum(list, f => f.acres);
+    const done = list.filter(f => buOf(f) > 0);
+    const doneAcres = sum(done, f => f.acres);
+    const bu = sum(done, buOf);
+    return {
+      n: list.length, acres, doneN: done.length, doneAcres, bu,
+      buAc: doneAcres > 0 ? bu / doneAcres : null,
+      projBuAc: acres > 0 ? sum(list, f => projBuAc(f) * f.acres) / acres : null,
+      revenue: sum(done, f => buOf(f) * price(f)),
+    };
+  };
+  const total = stats(inEntity);
+
+  const change = (f, v) => setPending(p => {
+    const n = { ...p };
+    const parsed = num(v);
+    if (String(v).trim() === "" && !recorded(f)) delete n[f.common];
+    else if (parsed !== null && Math.abs(parsed - recorded(f)) < 0.005) delete n[f.common];
+    else n[f.common] = v;
+    return n;
+  });
+  const applySplit = () => {
+    const t = num(splitTotal); const acres = sum(shown, f => f.acres);
+    if (!t || !acres) return;
+    setPending(p => { const n = { ...p }; shown.forEach(f => { n[f.common] = String(Math.round(t / acres * f.acres * 100) / 100); }); return n; });
+    setSplitTotal("");
+  };
+  const pendingCount = Object.values(pending).filter(v => num(v) !== null).length; // a box cleared mid-edit doesn't count
+  const save = () => {
     const updates = {};
-    cropFields.forEach(f=>{ updates[f.common] = Math.round(perAcre*f.acres*100)/100; });
-    onApplyHarvest(updates);
-    setApplied(true); setTotalBu(""); setTimeout(()=>setApplied(false),2500);
+    Object.entries(pending).forEach(([common, v]) => { const n = num(v); if (n !== null) updates[common] = n; });
+    if (Object.keys(updates).length) onApplyHarvest(updates);
+    setPending({}); setSaved(true); setTimeout(() => setSaved(false), 2500);
   };
 
+  const mono = { fontFamily: "'IBM Plex Mono',monospace", textAlign: "right" };
+  const th = { padding: "7px 10px", fontSize: 9, textTransform: "uppercase", letterSpacing: 0.6, fontWeight: 700, textAlign: "right", whiteSpace: "nowrap" };
+  const yieldColor = (a, p) => a == null || !p ? "#527a38" : a >= p ? "#1a6010" : "#c05010";
+  const pill = (active, onClick, label, color) => (
+    <button onClick={onClick} style={{ padding: "5px 12px", borderRadius: 14, cursor: "pointer", fontSize: 12, fontWeight: 600, fontFamily: "'Barlow',sans-serif",
+      border: `1px solid ${active ? (color || "#2a7010") : "#ccdda0"}`, background: active ? (color || "#2a7010") : "#fff", color: active ? "#fff" : "#5a7a48" }}>{label}</button>
+  );
+
+  if (!fields.length) return <div style={{ padding: 40, textAlign: "center", color: "#7a9260" }}>Add fields first.</div>;
+
   return (
-    <div style={{padding:"24px",maxWidth:900,margin:"0 auto"}}>
-      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16,flexWrap:"wrap",gap:10}}>
-        <div>
-          <div style={{fontFamily:"'Playfair Display',serif",fontSize:22,color:"#1a3010"}}>Harvest Entry — {activeYear}</div>
-          <div style={{fontSize:12,color:"#7a9260",marginTop:2}}>Enter total bushels for one crop across an entity — the app splits it across every field growing that crop, by acres</div>
-        </div>
-        <button onClick={handleApply} disabled={!enteredBu||!totalAcres}
-          style={{background:applied?"#4a9030":enteredBu?"#2a7a18":"#aac890",border:"none",borderRadius:5,padding:"7px 18px",fontSize:12,fontWeight:600,cursor:enteredBu?"pointer":"not-allowed",color:"#fff",fontFamily:"'Barlow',sans-serif"}}>
-          {applied?"✓ Applied!":`Apply to All ${activeCrop||"—"} Fields`}
-        </button>
+    <div style={{ maxWidth: 1100 }}>
+      <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: "#1a3010" }}>{activeYear} harvest</div>
+      <div style={{ fontSize: 12, color: "#7a9260", margin: "3px 0 14px" }}>
+        {total.doneN} of {total.n} fields recorded · {total.doneAcres.toFixed(0)} of {total.acres.toFixed(0)} ac
+        {total.buAc != null && <> · {Math.round(total.bu).toLocaleString()} bu</>}
+        {total.revenue > 0 && <> · {f$(total.revenue)} at your projected prices</>}
       </div>
 
-      <div style={{display:"flex",gap:8,marginBottom:12}}>
-        {entities.map(e=>(
-          <button key={e} onClick={()=>setActiveEntity(e)} style={{padding:"6px 18px",borderRadius:5,border:"none",cursor:"pointer",fontSize:12,fontWeight:600,background:e===activeEntity?"#2a7010":"#e8f0d8",color:e===activeEntity?"#fff":"#2a7010"}}>
-            {e} — {fields.filter(f=>f.entity===e).reduce((s,f)=>s+f.acres,0).toFixed(0)} ac
-          </button>
-        ))}
-      </div>
-
-      {crops.length===0?(
-        <div style={{padding:"16px",background:"#f8fbf5",border:"1px solid #ccdda0",borderRadius:6,color:"#7a9260",fontSize:12}}>No crops planted for {activeEntity} this year.</div>
-      ):(<>
-        <div style={{display:"flex",gap:8,marginBottom:20,flexWrap:"wrap"}}>
-          {crops.map(c=>(
-            <button key={c} onClick={()=>setActiveCrop(c)} style={{padding:"6px 14px",borderRadius:5,border:`1px solid ${c===activeCrop?"#c07010":"#ccdda0"}`,cursor:"pointer",fontSize:12,fontWeight:600,background:c===activeCrop?cropColor(c):"#fff",color:c===activeCrop?"#fff":"#5a7a48"}}>
-              {c}
-            </button>
-          ))}
+      {entities.length > 1 && (
+        <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
+          {pill(entityFilter === "all", () => setEntityFilter("all"), "Whole farm")}
+          {entities.map(e => <span key={e}>{pill(entityFilter === e, () => setEntityFilter(e), e)}</span>)}
         </div>
+      )}
 
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginBottom:20}}>
-          <div style={{background:"#fff",border:"1px solid #ccdda0",borderRadius:8,padding:"12px 16px"}}>
-            <div style={{fontSize:10,color:"#7a9260",textTransform:"uppercase",letterSpacing:0.8,marginBottom:4}}>Acres ({activeCrop})</div>
-            <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:18,fontWeight:700,color:"#1a3010"}}>{totalAcres.toFixed(0)}</div>
-            <div style={{fontSize:10,color:"#8a9a70"}}>{cropFields.length} field{cropFields.length!==1?"s":""}</div>
-          </div>
-          <div style={{background:"#fff",border:"1px solid #ccdda0",borderRadius:8,padding:"12px 16px"}}>
-            <div style={{fontSize:10,color:"#7a9260",textTransform:"uppercase",letterSpacing:0.8,marginBottom:4}}>Currently Recorded</div>
-            <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:18,fontWeight:700,color:"#c05010"}}>{currentTotal>0?Math.round(currentTotal).toLocaleString():"—"}</div>
-            <div style={{fontSize:10,color:"#8a9a70"}}>{currentTotal>0&&totalAcres>0?`${(currentTotal/totalAcres).toFixed(1)} bu/ac`:`proj. ${totalAcres>0?(projTotal/totalAcres).toFixed(1):0} bu/ac`}</div>
-          </div>
-          <div style={{background:enteredBu>0?"#f4fce8":"#f8fbf5",border:`1px solid ${enteredBu>0?"#88c878":"#ccdda0"}`,borderRadius:8,padding:"12px 16px"}}>
-            <div style={{fontSize:10,color:"#7a9260",textTransform:"uppercase",letterSpacing:0.8,marginBottom:4}}>New Total Entered</div>
-            <div style={{display:"flex",alignItems:"center",gap:6}}>
-              <input type="number" min="0" value={totalBu} onChange={e=>setTotalBu(e.target.value)} placeholder={Math.round(currentTotal||projTotal)||"0"}
-                style={{width:"100%",background:"#fff",border:"1px solid #b8d09a",borderRadius:4,padding:"5px 8px",fontSize:14,fontFamily:"'IBM Plex Mono',monospace",color:"#1a3010",outline:"none"}}/>
-              <span style={{fontSize:11,color:"#7a9260"}}>bu</span>
-            </div>
-            <div style={{fontSize:10,color:"#8a9a70",marginTop:4}}>{enteredBu>0&&totalAcres>0?`${perAcre.toFixed(1)} bu/ac`:""}</div>
-          </div>
-        </div>
-
-        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
-          <thead><tr style={{background:"#1e3a18",color:"#c8e8a0"}}>
-            {["Field","Acres","Recorded Bu","Recorded Bu/Ac","Will Become (if applied)"].map(h=><th key={h} style={{padding:"5px 8px",textAlign:h==="Field"?"left":"right",fontSize:9,textTransform:"uppercase",letterSpacing:0.6}}>{h}</th>)}
+      {/* By crop — click a row to filter the fields below */}
+      <div style={{ background: "#fff", border: "1px solid #ccdda8", borderRadius: 8, overflow: "auto", marginBottom: 16 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <thead><tr style={{ background: "#1e3a18", color: "#c8e8a0" }}>
+            <th style={{ ...th, textAlign: "left" }}>Crop</th><th style={th}>Fields</th><th style={th}>Acres</th>
+            <th style={th}>Recorded</th><th style={th}>Bushels</th><th style={th}>Bu/ac</th><th style={th}>Projected bu/ac</th><th style={th}>Revenue</th>
           </tr></thead>
           <tbody>
-            {cropFields.map((f,i)=>{
-              const rec=parseFloat(fieldHistory?.[f.common]?.[activeYear]?.bushels)||0;
-              const willBe=enteredBu>0?Math.round(perAcre*f.acres*100)/100:null;
+            {crops.map(([c, list]) => {
+              const s = stats(list); const active = cropFilter === c;
               return (
-                <tr key={f.id} style={{background:i%2===0?"#f8fbf5":"#fff",borderBottom:"1px solid #eef4e8"}}>
-                  <td style={{padding:"5px 8px",fontWeight:600,color:"#1a3010"}}>{f.common}</td>
-                  <td style={{padding:"5px 8px",textAlign:"right",fontFamily:"'IBM Plex Mono',monospace"}}>{f.acres.toFixed(1)}</td>
-                  <td style={{padding:"5px 8px",textAlign:"right",fontFamily:"'IBM Plex Mono',monospace",color:rec>0?"#2a5a18":"#b0c0a0"}}>{rec>0?Math.round(rec).toLocaleString():"—"}</td>
-                  <td style={{padding:"5px 8px",textAlign:"right",fontFamily:"'IBM Plex Mono',monospace",color:"#7a9260"}}>{rec>0&&f.acres>0?(rec/f.acres).toFixed(1):"—"}</td>
-                  <td style={{padding:"5px 8px",textAlign:"right",fontFamily:"'IBM Plex Mono',monospace",fontWeight:600,color:willBe!=null?"#2a7010":"#c0c8b0"}}>{willBe!=null?Math.round(willBe).toLocaleString():"—"}</td>
+                <tr key={c} onClick={() => setCropFilter(active ? "all" : c)} title={active ? "Show all crops" : `Show only ${c}`}
+                  style={{ cursor: "pointer", borderBottom: "1px solid #eef3e6", background: active ? "#eef6e2" : undefined }}>
+                  <td style={{ padding: "6px 10px" }}>
+                    <span style={{ background: cropColor(c), color: "#fff", borderRadius: 3, padding: "2px 9px", fontSize: 11, fontWeight: 700 }}>{c}</span>
+                  </td>
+                  <td style={{ ...mono, padding: "6px 10px" }}>{s.n}</td>
+                  <td style={{ ...mono, padding: "6px 10px" }}>{s.acres.toFixed(0)}</td>
+                  <td style={{ padding: "6px 10px", textAlign: "right" }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ width: 60, height: 6, background: "#eef3e6", borderRadius: 3, display: "inline-block" }}>
+                        <span style={{ display: "block", height: 6, borderRadius: 3, background: "#5a9a3a", width: `${s.acres ? s.doneAcres / s.acres * 100 : 0}%` }} />
+                      </span>
+                      <span style={{ fontSize: 11, color: "#527a38", minWidth: 34 }}>{s.doneN}/{s.n}</span>
+                    </span>
+                  </td>
+                  <td style={{ ...mono, padding: "6px 10px" }}>{s.bu > 0 ? Math.round(s.bu).toLocaleString() : "—"}</td>
+                  <td style={{ ...mono, padding: "6px 10px", fontWeight: 700, color: yieldColor(s.buAc, s.projBuAc) }}>{s.buAc != null ? s.buAc.toFixed(1) : "—"}</td>
+                  <td style={{ ...mono, padding: "6px 10px", color: "#7a9260" }}>{s.projBuAc ? s.projBuAc.toFixed(1) : "—"}</td>
+                  <td style={{ ...mono, padding: "6px 10px", color: "#1a6010" }}>{s.revenue > 0 ? f$(s.revenue) : "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot><tr style={{ background: "#f2f7ea", fontWeight: 700, borderTop: "2px solid #c8d4b8" }}>
+            <td style={{ padding: "7px 10px" }}>All crops</td>
+            <td style={{ ...mono, padding: "7px 10px" }}>{total.n}</td>
+            <td style={{ ...mono, padding: "7px 10px" }}>{total.acres.toFixed(0)}</td>
+            <td style={{ ...mono, padding: "7px 10px", fontSize: 11 }}>{total.doneN}/{total.n}</td>
+            <td style={{ ...mono, padding: "7px 10px" }}>{total.bu > 0 ? Math.round(total.bu).toLocaleString() : "—"}</td>
+            <td style={{ ...mono, padding: "7px 10px" }} colSpan={2} />
+            <td style={{ ...mono, padding: "7px 10px", color: "#1a6010" }}>{total.revenue > 0 ? f$(total.revenue) : "—"}</td>
+          </tr></tfoot>
+        </table>
+      </div>
+
+      {/* Crop filter + field list */}
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
+        <span style={{ fontSize: 10, color: "#6a8a50", textTransform: "uppercase", letterSpacing: 0.8, marginRight: 4 }}>Fields</span>
+        {pill(cropFilter === "all", () => setCropFilter("all"), "All crops")}
+        {crops.map(([c]) => <span key={c}>{pill(cropFilter === c, () => setCropFilter(cropFilter === c ? "all" : c), c, cropColor(c))}</span>)}
+        {cropFilter !== "all" && shown.length > 1 && (
+          <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#527a38" }}>
+            Split a total across these {shown.length} fields:
+            <input value={splitTotal} onChange={e => setSplitTotal(e.target.value)} inputMode="decimal" placeholder="total bu"
+              onKeyDown={e => { if (e.key === "Enter") applySplit(); }}
+              style={{ width: 100, ...mono, border: "1px solid #b8d09a", borderRadius: 4, padding: "4px 8px", fontSize: 12 }} />
+            <button onClick={applySplit} disabled={!num(splitTotal)} style={{ background: "#fff", border: "1px solid #5a9040", borderRadius: 4, padding: "4px 10px", fontSize: 12, cursor: "pointer", color: "#2a6a18" }}>Split by acres</button>
+          </span>
+        )}
+      </div>
+
+      <div style={{ background: "#fff", border: "1px solid #ccdda8", borderRadius: 8, overflow: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <thead><tr style={{ background: "#1e3a18", color: "#c8e8a0" }}>
+            <th style={{ ...th, textAlign: "left" }}>Field</th>
+            {entities.length > 1 && entityFilter === "all" && <th style={{ ...th, textAlign: "left" }}>Entity</th>}
+            {cropFilter === "all" && <th style={{ ...th, textAlign: "left" }}>Crop</th>}
+            <th style={th}>Acres</th><th style={th}>Bushels</th><th style={th}>Bu/ac</th><th style={th}>Projected</th><th style={th}>Revenue</th>
+          </tr></thead>
+          <tbody>
+            {shown.map((f, i) => {
+              const bu = buOf(f); const p = pending[f.common];
+              const buAc = bu > 0 && f.acres > 0 ? bu / f.acres : null;
+              const shownVal = p !== undefined ? p : (recorded(f) ? String(Math.round(recorded(f) * 100) / 100) : "");
+              return (
+                <tr key={f.id} style={{ background: i % 2 ? "#fff" : "#f9fbf6", borderBottom: "1px solid #eef3e6" }}>
+                  <td style={{ padding: "5px 10px", fontWeight: 600, color: "#1a3010" }}>
+                    {f.common}{f.fieldNum && String(f.fieldNum).trim() ? <span style={{ fontWeight: 400, fontSize: 10, color: "#7a9a60" }}> #{f.fieldNum}</span> : null}
+                    {source(f) && source(f) !== "manual" && p === undefined && <span title="From AgriScale weigh tickets" style={{ marginLeft: 6, fontSize: 9, color: "#2a5a8a", background: "#e6f0fa", borderRadius: 8, padding: "1px 6px", fontWeight: 600 }}>scale</span>}
+                  </td>
+                  {entities.length > 1 && entityFilter === "all" && <td style={{ padding: "5px 10px", color: "#527a38" }}>{f.entity}</td>}
+                  {cropFilter === "all" && <td style={{ padding: "5px 10px" }}>{f.crop ? <span style={{ background: cropColor(f.crop), color: "#fff", borderRadius: 3, padding: "1px 7px", fontSize: 10, fontWeight: 600 }}>{f.crop}</span> : <span style={{ color: "#c8d0bc" }}>—</span>}</td>}
+                  <td style={{ ...mono, padding: "5px 10px" }}>{f.acres.toFixed(1)}</td>
+                  <td style={{ padding: "4px 10px", textAlign: "right" }}>
+                    <input value={shownVal} onChange={e => change(f, e.target.value)} onFocus={e => e.target.select()} inputMode="decimal" placeholder="—"
+                      style={{ width: 100, ...mono, fontSize: 12, border: `1px solid ${p !== undefined ? "#e0a030" : "#d4e0c4"}`, background: p !== undefined ? "#fff8e6" : "#fff", borderRadius: 4, padding: "4px 8px", outline: "none" }} />
+                  </td>
+                  <td style={{ ...mono, padding: "5px 10px", fontWeight: 600, color: yieldColor(buAc, projBuAc(f)) }}>{buAc != null ? buAc.toFixed(1) : "—"}</td>
+                  <td style={{ ...mono, padding: "5px 10px", color: "#7a9260" }}>{projBuAc(f) ? projBuAc(f).toFixed(1) : "—"}</td>
+                  <td style={{ ...mono, padding: "5px 10px", color: "#1a6010" }}>{bu > 0 && price(f) ? f$(bu * price(f)) : "—"}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-        <div style={{fontSize:10,color:"#8a9a70",marginTop:10,fontStyle:"italic"}}>
-          Clicking "Apply" overwrites each {activeCrop} field's recorded bushels for {activeYear} with its acre-weighted share of the total entered above. Individual fields can still be corrected one at a time from their own Income tab.
-        </div>
-      </>)}
+      </div>
+
+      <div style={{ position: "sticky", bottom: 0, marginTop: 12, display: "flex", alignItems: "center", gap: 10, padding: "10px 0", background: "#f1f5eb" }}>
+        <button onClick={save} disabled={!pendingCount}
+          style={{ background: pendingCount ? "#2a7a18" : "#aac890", border: "none", borderRadius: 5, padding: "8px 20px", fontSize: 13, fontWeight: 600, cursor: pendingCount ? "pointer" : "default", color: "#fff", fontFamily: "'Barlow',sans-serif" }}>
+          {pendingCount ? `Save ${pendingCount} field${pendingCount !== 1 ? "s" : ""}` : saved ? "✓ Saved" : "Save changes"}
+        </button>
+        {Object.keys(pending).length > 0 && <button onClick={() => setPending({})} style={{ background: "none", border: "1px solid #c8d4b8", borderRadius: 5, padding: "7px 14px", fontSize: 12, cursor: "pointer", color: "#527a38", fontFamily: "'Barlow',sans-serif" }}>Discard</button>}
+        <span style={{ fontSize: 11, color: "#8a9a70" }}>Bu/ac is green at or above projection, orange below. Revenue uses each field's projected price.</span>
+      </div>
     </div>
   );
 }

@@ -198,7 +198,9 @@ export function getCropSuggestions(historyEntry, activeYear, fieldRestrictions, 
 
   // Build list of eligible crops with reasoning
   const suggestions = [];
-  const eligibleBase = ["Spring Wheat","Winter Wheat","CC WW","CC HAD","Barley","Durum",
+  // Logged-in farms get suggestions from their own crop list (⚙ Settings →
+  // Crop list); the standalone app keeps its original list.
+  const eligibleBase = (ps.isAgriLogixTenant && ps.tenantCrops?.length) ? ps.tenantCrops : ["Spring Wheat","Winter Wheat","CC WW","CC HAD","Barley","Durum",
     "Lentils","Chickpeas","Green Peas","Yellow Peas","Austrians","Mustard","Canola","Flax"];
 
   for (const crop of eligibleBase) {

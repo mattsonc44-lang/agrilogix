@@ -711,7 +711,7 @@ export function ImportAPHModal({ tenantId, token, farmId, fields, onClose, onImp
             <div style={{ fontSize:40, marginBottom:12 }}>✅</div>
             <div style={{ fontSize:16, color:"#2a6010", fontWeight:700, marginBottom:8 }}>APH data imported!</div>
             <div style={{ fontSize:12, color:"#7a9260", marginBottom:24 }}>
-              {matchedCount} field unit{matchedCount !== 1 ? "s" : ""} imported. History tab is now available with crop rotation and yield data. Any price elections found in the PDF have been saved to 💲 Prices.
+              {matchedCount} field unit{matchedCount !== 1 ? "s" : ""} imported. Crop Plan → Crop history is now available with crop rotation and yield data. Any price elections found in the PDF have been saved to 💲 Prices.
             </div>
             <button onClick={onClose} style={btn("#2a7a18","#fff")}>Done</button>
           </div>

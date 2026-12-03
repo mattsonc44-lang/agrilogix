@@ -59,7 +59,13 @@ export async function fbSaveVersion(v)               { await dbPut(path("dataVer
 export async function fbSaveRotationRules(rules)     { await dbPut(path("rotationRules"), rules); }
 export async function fbSaveFields(year, fields) {
   const obj = {};
-  fields.forEach((f, i) => { obj[String(f.excelRow || i)] = f; });
+  // Keyed by excelRow (or position). Two fields must never share a key, or the
+  // second would silently replace the first in the database.
+  fields.forEach((f, i) => {
+    let k = String(f.excelRow || i);
+    if (k in obj) k = `${k}_${i}`;
+    obj[k] = f;
+  });
   await dbPut(path("fields", year), obj);
 }
 export async function fbLoadYears()          { return dbGet(path("years")); }
