@@ -28,9 +28,12 @@ exports.handler = async (event) => {
     const resp = await fetch(ANTHROPIC_API_URL, {
       method: 'POST',
       headers: anthropicHeaders(apiKey),
+      // Haiku 5.5 thinks by default and thinking counts toward max_tokens,
+      // so leave room for it; low effort keeps short extractions quick.
       body: JSON.stringify({
-        model: MODELS.FAST,
-        max_tokens: 400,
+        model: MODELS.VOICE,
+        max_tokens: 2048,
+        output_config: { effort: 'low' },
         messages: [{ role: 'user', content: prompt }],
       }),
     });
@@ -41,7 +44,12 @@ exports.handler = async (event) => {
       return { statusCode: 500, body: JSON.stringify({ error: data.error?.message || 'API error', status: resp.status }) };
     }
 
-    const text = data.content?.[0]?.text || '';
+    // Declined or cut off: report an error so the app falls back to its own guess.
+    if (data.stop_reason === 'refusal' || data.stop_reason === 'max_tokens') {
+      return { statusCode: 502, body: JSON.stringify({ error: `No answer (${data.stop_reason})` }) };
+    }
+    // The response can start with thinking blocks — take the text block.
+    const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
     return {
       statusCode: 200,
       headers: { 'Content-Type': 'application/json' },

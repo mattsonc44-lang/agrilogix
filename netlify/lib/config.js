@@ -12,10 +12,12 @@ const FIREBASE_DB_URL = "https://agrilogix-1bd06-default-rtdb.firebaseio.com";
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 
-// FAST: cheap, quick text/image extraction (ai-parse, label-lookup, scan-farm-map).
+// FAST: cheap, quick text/image extraction (label-lookup, scan-farm-map).
+// VOICE: spoken activities and tank mixes (ai-parse).
 // ACCURATE: long multi-page document parsing (aph-parse-background).
 const MODELS = {
   FAST:     "claude-haiku-4-5-20251001",
+  VOICE:    "claude-haiku-5-5",
   ACCURATE: "claude-sonnet-4-6",
 };
 
