@@ -3,6 +3,7 @@ import { T, mkBtn } from "../../core/theme.js";
 import { MODULES } from "../../core/config.js";
 import { getPerms } from "../../core/permissions.js";
 import { fetchFarmSnapshot, computeFarmStats } from "./farmStats.js";
+import SpeakActivity from "./SpeakActivity.jsx";
 
 // ── Activity type styling — small local copy of FieldLog's ACTIVITY_META
 // (not exported from that module) since Home only needs icon/color/label. ──
@@ -36,6 +37,7 @@ export default function HomeModule({ tenantId, token, userProfile, farmId, farmN
   const [d, setD] = useState(null);
   // "⚡ Quick Log" picker — null (closed), {step:"action"}, or {step:"entity", type}
   const [quickLog, setQuickLog] = useState(null);
+  const [speaking, setSpeaking] = useState(false);
   const year = String(new Date().getFullYear());
 
   useEffect(() => {
@@ -130,14 +132,26 @@ export default function HomeModule({ tenantId, token, userProfile, farmId, farmN
 
       {/* Quick Log — one tap into an add-form, for whoever's actually out in the field */}
       {quickLogAvailable && (
-        <button onClick={() => setQuickLog({ step: "action" })} style={{
-          display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", width: "100%",
-          background: T.brand, color: "#FFFFFF", border: "none", borderRadius: "10px",
-          padding: "14px 18px", marginBottom: "20px", cursor: "pointer",
-          fontFamily: "'Barlow',sans-serif", fontSize: "15px", fontWeight: 700,
-        }}>
-          <span style={{ fontSize: "18px" }}>⚡</span> Quick Log
-        </button>
+        <div style={{ display: "flex", gap: "10px", marginBottom: "20px", flexWrap: "wrap" }}>
+          <button onClick={() => setQuickLog({ step: "action" })} style={{
+            display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", flex: "1 1 200px",
+            background: T.brand, color: "#FFFFFF", border: "none", borderRadius: "10px",
+            padding: "14px 18px", cursor: "pointer",
+            fontFamily: "'Barlow',sans-serif", fontSize: "15px", fontWeight: 700,
+          }}>
+            <span style={{ fontSize: "18px" }}>⚡</span> Quick Log
+          </button>
+          {canLogActivity && (
+            <button onClick={() => setSpeaking(true)} style={{
+              display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", flex: "1 1 200px",
+              background: T.card, color: T.brand, border: `2px solid ${T.brand}`, borderRadius: "10px",
+              padding: "12px 18px", cursor: "pointer",
+              fontFamily: "'Barlow',sans-serif", fontSize: "15px", fontWeight: 700,
+            }}>
+              <span style={{ fontSize: "18px" }}>🎤</span> Speak an activity
+            </button>
+          )}
+        </div>
       )}
 
       {/* Stat cards — only what's naturally already tracked, nothing implying daily upkeep */}
@@ -250,6 +264,14 @@ export default function HomeModule({ tenantId, token, userProfile, farmId, farmN
             Skip this screen next time — go straight to my modules
           </button>
         </div>
+      )}
+
+      {speaking && (
+        <SpeakActivity fields={flFields} token={token} onClose={() => setSpeaking(false)}
+          onContinue={r => {
+            setSpeaking(false);
+            onNavigate("fieldlog", null, { type: "addActivity", fieldId: r.fieldId, prefill: { type: r.type, date: r.date, notes: r.notes } });
+          }} />
       )}
 
       {/* Quick Log picker */}

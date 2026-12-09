@@ -7,7 +7,8 @@ import { f$ } from "../utils.js";
 // own History tab suggestion cards use) instead of a bare crop name — so you
 // can compare options without opening each one individually. A native
 // <select> can't style its <option> rows this way, hence the custom popover.
-export function PlanCropPicker({ value, onChange, cropOpts, acres, fieldCommon, warnFor, canViewCosts }) {
+// `suggested`: the value is only a suggestion, not saved yet — drawn dashed.
+export function PlanCropPicker({ value, onChange, cropOpts, acres, fieldCommon, warnFor, canViewCosts, suggested = false }) {
   const [open, setOpen] = useState(false);
   const ref = useRef();
   useEffect(() => {
@@ -17,7 +18,7 @@ export function PlanCropPicker({ value, onChange, cropOpts, acres, fieldCommon, 
   }, []);
   return (
     <div ref={ref} style={{position:"relative",display:"inline-block"}}>
-      <button onClick={()=>setOpen(o=>!o)} style={{background:"#fff",border:"1px solid #2a4030",borderRadius:4,padding:"4px 8px",fontSize:12,fontFamily:"'Barlow',sans-serif",color:"#1a3010",cursor:"pointer",display:"flex",alignItems:"center",gap:6,width:150,textAlign:"left"}}>
+      <button onClick={()=>setOpen(o=>!o)} style={{background:suggested?"#fbfdf8":"#fff",border:suggested?"1px dashed #7aa060":"1px solid #2a4030",fontStyle:suggested?"italic":"normal",borderRadius:4,padding:"4px 8px",fontSize:12,fontFamily:"'Barlow',sans-serif",color:"#1a3010",cursor:"pointer",display:"flex",alignItems:"center",gap:6,width:150,textAlign:"left"}}>
         <span style={{flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{value||"— select —"}</span>
         <span style={{fontSize:9,opacity:0.5,flexShrink:0}}>▾</span>
       </button>

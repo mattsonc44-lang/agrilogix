@@ -152,7 +152,7 @@ setSavePrompt(p=>({...p,[c.id]:"dismissed"}));
 <div style={{flex:"1 1 70px"}}><label style={S.label}>Rate</label><input style={S.input} type="number" step="0.1" placeholder="16" value={c.oz} onChange={e=>upd(c.id,"oz",e.target.value)}/></div>
 <div style={{flex:"1 1 80px"}}><label style={S.label}>Unit</label>
 <select style={S.input} value={c.unit} onChange={e=>upd(c.id,"unit",e.target.value)}>
-{["oz/ac","fl oz/ac","ml/ac","L/ac","lbs/ac","pt/ac","qt/ac","qt/100 gal"].map(u=><option key={u}>{u}</option>)}
+{["oz/ac","fl oz/ac","ml/ac","L/ac","lbs/ac","pt/ac","qt/ac","qt/100 gal","g/ac"].map(u=><option key={u}>{u}</option>)}
 </select>
 </div>
 <button style={{...mkBtn("ghost"),padding:"9px 12px",color:T.danger,border:"none",background:"transparent",fontSize:"18px"}} onClick={()=>del(c.id)}>✕</button>

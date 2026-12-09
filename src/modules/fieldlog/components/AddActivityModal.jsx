@@ -9,12 +9,13 @@ import { SprayingForm } from "./forms/SprayingForm.jsx";
 import { ACTIVITY_META, BUILTIN_CHEM_DATA, CHEMICALS, CROP_ROTATION_RULES, getCropList } from "../constants.js";
 import { S, T, mkBtn } from "../theme.js";
 import { genId, nowLocal, useVoiceInput } from "../utils.js";
+import { parseSpokenTankMix } from "../voiceTankMix.js";
 
-export function AddActivityModal({field,onClose,onSave,initial,products={},onAddChemical,onAddProduct,fieldActivities=[],tenantId="",token="",cropList=null,perms}){
-const[type,setType]=useState(initial?.type||"");
-const[date,setDate]=useState(initial?.date||nowLocal());
+export function AddActivityModal({field,onClose,onSave,initial,prefill=null,products={},onAddChemical,onAddProduct,fieldActivities=[],tenantId="",token="",cropList=null,perms}){
+const[type,setType]=useState(initial?.type||prefill?.type||"");
+const[date,setDate]=useState(initial?.date||prefill?.date||nowLocal());
 const[data,setData]=useState(initial?.data||{});
-const[notes,setNotes]=useState(initial?.notes||"");
+const[notes,setNotes]=useState(initial?.notes||prefill?.notes||"");
 const[err,setErr]=useState("");
 const[aiParsing,setAIParsing]=useState(false);
 const[weatherLoading,setWeatherLoading]=useState(false);
@@ -230,6 +231,19 @@ return warnings;
 const aiSmartFill = async () => {
 if(!notes.trim()||!type) return;
 setAIParsing(true);
+// Spraying: tank mix rows matched to My Products / saved tank mixes.
+if(type==="spraying"){
+try{
+const r=await parseSpokenTankMix(notes,products,token,`Field: "${field.name}" | Activity: spraying`);
+setData(prev=>({...prev,
+...(r.waterVol?{waterVol:r.waterVol}:{}),
+...(r.purpose?{purpose:r.purpose}:{}),
+...(r.tankMix.length?{tankMix:r.tankMix}:{})}));
+if(typeof r.parsed?.notes==="string"&&r.parsed.notes.trim()) setNotes(r.parsed.notes.trim());
+}catch(e){ /* keep notes as-is */ }
+setAIParsing(false);
+return;
+}
 try {
 const fieldMap = {
 seeding: '{"crop":"","variety":"","seedingRate":"","rowSpacing":"","seedTreatment":"","notes":""}',
@@ -264,6 +278,9 @@ setData(prev=>({...prev,...Object.fromEntries(Object.entries(parsedData).filter(
 } catch(e){ /* keep notes as-is on error */ }
 setAIParsing(false);
 };
+// Arrived from Home's 🎤 Speak an activity: fill the form's details
+// (products, rates, crop…) from what was said, once, on open.
+useEffect(()=>{ if(prefill?.notes&&prefill?.type&&!initial) aiSmartFill(); },[]);
 const save=()=>{
 if(!type){setErr("Please select an activity type.");return;}
 onSave(isEdit
