@@ -13,6 +13,7 @@ import { ReceiveMo } from "./components/modals/ReceiveMo.jsx";
 import { RecordMo } from "./components/modals/RecordMo.jsx";
 import { StockPromptMo } from "./components/modals/StockPromptMo.jsx";
 import { TodoMo } from "./components/modals/TodoMo.jsx";
+import { SpeakServiceMo } from "./components/modals/SpeakServiceMo.jsx";
 import { VehicleMo } from "./components/modals/VehicleMo.jsx";
 import { VendorMo } from "./components/modals/VendorMo.jsx";
 import { AdminView } from "./components/views/AdminView.jsx";
@@ -52,6 +53,8 @@ export default function ServiceLogModule({ tenantId, orgName, token, persist, us
   const [sbSearch, setSbSearch] = useState("");
   const [modal,    setModal]    = useState(null);
   const [editTarget,setEdit]    = useState(null);
+  const [spoken,   setSpoken]   = useState(null); // 🎤 Speak → prefill for Log Service / Add To-Do
+  useEffect(()=>{ if(modal!=="record"&&modal!=="todo"&&modal!=="speak") setSpoken(null); },[modal]);
   const [selRecIds,setSelRecs]  = useState(new Set());
   const [selPoIds, setSelPoIds] = useState(new Set());
   const [selInvIds,setSelInvIds]= useState(new Set());
@@ -451,6 +454,7 @@ export default function ServiceLogModule({ tenantId, orgName, token, persist, us
           <div style={{display:"flex",gap:"6px",flexWrap:"wrap",alignItems:"center"}}>
             {sync==="queued"&&<span style={{fontFamily:"'Share Tech Mono',monospace",fontSize:"9px",letterSpacing:"1px",background:"#fff0f0",color:"#dc2626",border:"1px solid #e0c0c0",borderRadius:"3px",padding:"2px 6px"}}>⚠ QUEUED</span>}
             {sync==="saving"&&<span style={{fontFamily:"'Share Tech Mono',monospace",fontSize:"9px",letterSpacing:"1px",color:"#6b7280"}}>SAVING...</span>}
+            {D.vehicles.length>0&&<button className="btn btn-ghost btn-sm" onClick={()=>{setEdit(null);setSpoken(null);setModal("speak");}}>🎤 Speak</button>}
             {tab==="fleet"&&selVeh&&<button className="btn btn-primary btn-sm" onClick={()=>{setEdit(null);setModal("record");}}>+ Log Service</button>}
             {tab==="fleet"&&!selVeh&&<button className="btn btn-primary btn-sm" onClick={()=>{setEdit(null);setModal("vehicle");}}>+ Add Equipment</button>}
             {tab==="vendors"&&<button className="btn btn-primary btn-sm" onClick={()=>{setEdit(null);setModal("vendor");}}>+ Add Vendor</button>}
@@ -544,9 +548,14 @@ export default function ServiceLogModule({ tenantId, orgName, token, persist, us
       {/* Modals */}
       {modal==="vehicle"  &&<VehicleMo   initial={editTarget} customers={D.customers} onSave={saveVehicle}  onClose={()=>{setModal(null);setEdit(null);}}/>}
       {modal==="importMaintenance" && <ImportMaintenanceModal vehicles={D.vehicles} records={D.records} onImport={(newRecords)=>{save({records:[...D.records,...newRecords]});}} onRepair={(fixedRecords)=>{const byId=new Map(fixedRecords.map(r=>[r.id,r]));save({records:D.records.map(r=>byId.get(r.id)||r)});}} onClose={()=>setModal(null)}/>}
-      {modal==="record"   &&<RecordMo    initial={editTarget} vehicleId={selVehId} partsToOrder={D.partsToOrder} vendors={D.vendors} onSave={saveRecord}   onClose={()=>{setModal(null);setEdit(null);}}/>}
+      {modal==="speak"    &&<SpeakServiceMo vehicles={D.vehicles} token={token} onClose={()=>setModal(null)} onContinue={r=>{
+        const v=D.vehicles.find(vv=>vv.id===r.vehicleId); if(!v) return;
+        setSelVeh(v.id); setSelCust(v.customerId||null); setTab("fleet"); setEdit(null);
+        setSpoken(r.kind==="todo"?r.todo:r.record); setModal(r.kind==="todo"?"todo":"record");
+      }}/>}
+      {modal==="record"   &&<RecordMo    initial={editTarget} prefill={editTarget?null:spoken} vehicleId={selVehId} partsToOrder={D.partsToOrder} vendors={D.vendors} onSave={saveRecord}   onClose={()=>{setModal(null);setEdit(null);}}/>}
       {modal==="customer" &&<CustomerMo  initial={editTarget} onSave={saveCustomer} onClose={()=>{setModal(null);setEdit(null);}}/>}
-      {modal==="todo"     &&<TodoMo      vehicleId={editTarget?.vehicleId||selVehId} initial={editTarget} onSave={saveTodo} onClose={()=>{setModal(null);setEdit(null);}}/>}
+      {modal==="todo"     &&<TodoMo      vehicleId={editTarget?.vehicleId||selVehId} initial={editTarget} prefill={editTarget?null:spoken} onSave={saveTodo} onClose={()=>{setModal(null);setEdit(null);}}/>}
       {modal==="part"     &&<PartMo      initial={editTarget} vehicles={D.vehicles} vendors={D.vendors} partsInventory={D.partsInventory} onSave={savePart} onClose={()=>{setModal(null);setEdit(null);}}/>}
       {modal==="invItem"  &&<InvItemMo   initial={editTarget} vehicles={D.vehicles} onSave={saveInvItem} onClose={()=>{setModal(null);setEdit(null);}}/>}
       {modal==="mergeInv" &&<MergeInvMo  items={(editTarget||[]).map(id=>D.partsInventory.find(i=>i.id===id)).filter(Boolean)} vehicles={D.vehicles} onSave={f=>mergeInvItems(editTarget,f)} onClose={()=>{setModal(null);setEdit(null);}}/>}

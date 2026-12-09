@@ -2,17 +2,19 @@ import { useState } from "react";
 import { genId } from "../../../../core/helpers.js";
 import { Fg, Fi, Fr, Mo } from "../ui.jsx";
 import { today } from "../../utils.js";
+import { SERVICE_TYPES } from "../../voiceService.js";
 
-export function RecordMo({initial,vehicleId,partsToOrder,vendors,onSave,onClose}){
-  const prefill=initial?.prefill||{};
-  const[f,setF]=useState({date:initial?.date||today(),type:initial?.type||prefill.type||"Oil Change",notes:initial?.notes||prefill.notes||"",cost:initial?.cost||"",hours:initial?.hours||"",tech:initial?.tech||"",parts:initial?.parts||[]});
+export function RecordMo({initial,prefill:spoken,vehicleId,partsToOrder,vendors,onSave,onClose}){
+  // prefill: from Home/Todos (initial.prefill) or from 🎤 Speak (spoken)
+  const prefill={...(initial?.prefill||{}),...(spoken||{})};
+  const[f,setF]=useState({date:initial?.date||prefill.date||today(),type:initial?.type||prefill.type||"Oil Change",notes:initial?.notes||prefill.notes||"",cost:initial?.cost||prefill.cost||"",hours:initial?.hours||prefill.hours||"",tech:initial?.tech||prefill.tech||"",parts:initial?.parts||(prefill.parts||[]).map(p=>({id:genId(),...p}))});
   const s=(k,v)=>setF(p=>({...p,[k]:v}));
   const addP=()=>setF(p=>({...p,parts:[...p.parts,{id:genId(),desc:"",vendor:"",num:"",qty:"1",unitCost:""}]}));
   const updP=(i,k,v)=>setF(p=>({...p,parts:p.parts.map((pp,ii)=>ii===i?{...pp,[k]:v}:pp)}));
   const remP=i=>setF(p=>({...p,parts:p.parts.filter((_,ii)=>ii!==i)}));
   const partsTotal=f.parts.reduce((sum,p)=>sum+(parseFloat(p.qty)||1)*(parseFloat(p.unitCost)||0),0);
   return(<Mo title={initial?"Edit Record":"Log Service"} onClose={onClose} onSave={()=>{if(!f.date||!f.type)return alert("Date and type required.");onSave(f);}} saveLabel={initial?"Save Changes":"Log Service"} large>
-    <Fr><Fg label="Date *"><Fi type="date" value={f.date} onChange={e=>s("date",e.target.value)}/></Fg><Fg label="Service Type *"><Fi list="svc-types" value={f.type} onChange={e=>s("type",e.target.value)}/><datalist id="svc-types">{["Oil Change","Filter Replacement","Tire Service","Brake Service","Hydraulic Service","Belt/Chain Replacement","Coolant Service","Fuel System","Battery/Electrical","Inspection","Repair","Other"].map(t=><option key={t} value={t}/>)}</datalist></Fg><Fg label="Cost ($)"><Fi type="number" step="0.01" value={f.cost} onChange={e=>s("cost",e.target.value)}/></Fg><Fg label="Hrs/Miles at Service"><Fi type="number" value={f.hours} onChange={e=>s("hours",e.target.value)}/></Fg></Fr>
+    <Fr><Fg label="Date *"><Fi type="date" value={f.date} onChange={e=>s("date",e.target.value)}/></Fg><Fg label="Service Type *"><Fi list="svc-types" value={f.type} onChange={e=>s("type",e.target.value)}/><datalist id="svc-types">{SERVICE_TYPES.map(t=><option key={t} value={t}/>)}</datalist></Fg><Fg label="Cost ($)"><Fi type="number" step="0.01" value={f.cost} onChange={e=>s("cost",e.target.value)}/></Fg><Fg label="Hrs/Miles at Service"><Fi type="number" value={f.hours} onChange={e=>s("hours",e.target.value)}/></Fg></Fr>
     <Fg label="Performed By" full><Fi value={f.tech} onChange={e=>s("tech",e.target.value)} placeholder="Self, Dealer, Shop…"/></Fg>
     <Fg label="Notes" full><textarea className="form-textarea" value={f.notes} onChange={e=>s("notes",e.target.value)} placeholder="Work done, observations…"/></Fg>
     <div>
