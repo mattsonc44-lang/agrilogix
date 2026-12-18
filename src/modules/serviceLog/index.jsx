@@ -94,6 +94,12 @@ export default function ServiceLogModule({ tenantId, orgName, token, persist, us
   const quickActionDone=useRef(false);
   useEffect(()=>{
     if(loading||quickActionDone.current) return;
+    // Home's 🎤 Speak a service — open the voice screen straight away.
+    if(initialAction?.type==="speak"){
+      if(D.vehicles.length){ setTab("fleet"); setEdit(null); setSpoken(null); setModal("speak"); }
+      quickActionDone.current=true;
+      return;
+    }
     if((initialAction?.type==="logService"||initialAction?.type==="addTodo")&&initialAction.vehicleId){
       const v=D.vehicles.find(vv=>vv.id===initialAction.vehicleId);
       if(v){

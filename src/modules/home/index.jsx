@@ -151,6 +151,16 @@ export default function HomeModule({ tenantId, token, userProfile, farmId, farmN
               <span style={{ fontSize: "18px" }}>🎤</span> Speak an activity
             </button>
           )}
+          {canLogService && (
+            <button onClick={() => onNavigate("serviceLog", "fleet", { type: "speak" })} style={{
+              display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", flex: "1 1 200px",
+              background: T.card, color: T.brand, border: `2px solid ${T.brand}`, borderRadius: "10px",
+              padding: "12px 18px", cursor: "pointer",
+              fontFamily: "'Barlow',sans-serif", fontSize: "15px", fontWeight: 700,
+            }}>
+              <span style={{ fontSize: "18px" }}>🎤</span> Speak a service
+            </button>
+          )}
         </div>
       )}
 
